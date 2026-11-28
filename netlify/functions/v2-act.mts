@@ -53,6 +53,9 @@ export default async (req: Request, context: Context): Promise<Response> => {
 
   // Pro and Ultra only (deploy previews: a request signed with the measuring key counts as Ultra).
   const measuring = evalAccess(req, installId, context)
+  // (Round 146, the director: a measuring reply says which deploy answered it — its id from the runtime, else the
+  // permalink's own host — beside the effort it ran at, so a row from another server is void.)
+  const deploy = measuring ? ((context as unknown as { deploy?: { id?: string } }).deploy?.id || /^([0-9a-f]{24})--/.exec(new URL(req.url).hostname)?.[1] || "") : ""
   const access = measuring ?? (await resolveAccess(body.entitlement, installId))
   // The task's step cap: the configured one; a measuring request (the same gate as the named driver below) may ask for
   // up to 60, to measure whether the cap is the limit. Only the step count reads it.
@@ -123,7 +126,7 @@ export default async (req: Request, context: Context): Promise<Response> => {
         }),
         touchInstall(installId, platform, version, locale, 0).catch(() => undefined)
       ]))
-      return json({ ok: true, plan: p.plan, token, left, stepsLeft: Math.max(0, maxSteps - stepsUsed), ...(measuring ? { model: named ?? a.planModel, effort: effort ?? a.effort, cost: Math.round(spent * 1e6) / 1e6, output: p.usage.reduce((n, u) => n + u.output, 0), thinking: p.usage.reduce((n, u) => n + (u.thinking ?? 0), 0), retried: !!p.retried } : {}) })
+      return json({ ok: true, plan: p.plan, token, left, stepsLeft: Math.max(0, maxSteps - stepsUsed), ...(measuring ? { model: named ?? a.planModel, effort: effort ?? a.effort, deploy, cost: Math.round(spent * 1e6) / 1e6, output: p.usage.reduce((n, u) => n + u.output, 0), thinking: p.usage.reduce((n, u) => n + (u.thinking ?? 0), 0), retried: !!p.retried } : {}) })
     }
     out = await nextStep(input, { model, startHost, confirmedHere: task.confirmedHere === true, signal: req.signal, fallback: a.strongModel, effort })
   } catch (err) {
@@ -164,7 +167,7 @@ export default async (req: Request, context: Context): Promise<Response> => {
     stepsLeft: Math.max(0, maxSteps - stepsUsed),
     // Measuring only: what the step cost and which model drove it.
     // (Round 145, the director: the effort the step ran at — the request's measuring override, else the deploy's own.)
-    ...(measuring ? { model, effort: effort ?? a.effort, cost: Math.round(spent * 1e6) / 1e6, tokens } : {})
+    ...(measuring ? { model, effort: effort ?? a.effort, deploy, cost: Math.round(spent * 1e6) / 1e6, tokens } : {})
   })
 }
 

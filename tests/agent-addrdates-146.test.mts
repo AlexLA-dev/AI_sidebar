@@ -71,8 +71,8 @@ function stand(obeys: boolean, url = "https://stays.example/search?city=Paris&ch
   }
   return { opened, acted, page, io: (replies: ActReply[]): RunnerIO => ({
     map: async () => page(), waitPage: async () => {},
-    act: async (c) => { acted.push(c); return { ok: true, note: "nothing changed on the page" } },
-    open: async (u) => { opened.push(u); at = u },
+    act: async (c: ToolCall) => { acted.push(c); return { ok: true, note: "nothing changed on the page" } },
+    open: async (u: string) => { opened.push(u); at = u },
     ask: async () => replies.shift() ?? { ok: true, call: { tool: "done", summary: "ok" }, verdict: { cls: "free", reason: "read" } },
     save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 6
   } as unknown as RunnerIO) }
