@@ -1308,5 +1308,14 @@
   "agentRecapWhat": "예약: {0}",
   "agentRecapAsked": "요청하신 것: {0}",
   "agentRecapOtherPlace": "다른 곳: 처음 곳에는 맞는 시간이 없었어요",
-  "agentRecapTerms": "페이지의 취소 조건: {0}"
+  "agentRecapTerms": "페이지의 취소 조건: {0}",
+  "agentRecapPriceTotal": "전체 숙박 또는 주문 요금(페이지 표시 그대로): {0}",
+  "agentRecapPriceEach": "요금: {0}",
+  "agentRecapPriceWorked": "요금: {0} × {1} = {2} — ContextFlow가 계산한 값으로, 페이지의 합계가 아닙니다",
+  "agentRecapPriceUnknown": "요금: {0}(무엇 기준인지 페이지에 없습니다)",
+  "agentBasisNight": "1박당",
+  "agentBasisPerson": "1인당",
+  "agentBasisUnit": "개당",
+  "agentTaxIn": "세금 포함",
+  "agentTaxOut": "세금 별도"
 }

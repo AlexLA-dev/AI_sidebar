@@ -1308,5 +1308,14 @@
   "agentRecapWhat": "Ich buche: {0}",
   "agentRecapAsked": "Gewünscht war: {0}",
   "agentRecapOtherPlace": "Anderer Ort: Der erste hatte keine passende Zeit",
-  "agentRecapTerms": "Stornierung laut Seite: {0}"
+  "agentRecapTerms": "Stornierung laut Seite: {0}",
+  "agentRecapPriceTotal": "Preis für den ganzen Aufenthalt oder die Bestellung, wie die Seite ihn zeigt: {0}",
+  "agentRecapPriceEach": "Preis: {0}",
+  "agentRecapPriceWorked": "Preis: {0} × {1} = {2} – von ContextFlow berechnet, nicht der Gesamtpreis der Seite",
+  "agentRecapPriceUnknown": "Preis: {0} (die Seite sagt nicht, wofür)",
+  "agentBasisNight": "pro Nacht",
+  "agentBasisPerson": "pro Person",
+  "agentBasisUnit": "pro Stück",
+  "agentTaxIn": "inkl. Steuern",
+  "agentTaxOut": "zzgl. Steuern"
 }

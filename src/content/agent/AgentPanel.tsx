@@ -102,8 +102,18 @@ export function recapNotes(r: Recap): string[] {
     r.service ? t("agentRecapService", r.service) : "",
     r.serviceOther ? t("agentRecapServiceOther", r.serviceOther) : "",
     r.again ? (r.again.to ? t("agentRecapAgainTo", r.again.field, r.again.to) : t("agentRecapAgain", r.again.field)) : "",
-    r.terms ? t("agentRecapTerms", r.terms) : ""
+    r.terms ? t("agentRecapTerms", r.terms) : "",
+    r.price ? priceLine(r.price) : ""
   ].filter(Boolean)
+}
+
+/** Decision 24: the recap's price with its basis, in the person's language; a sum the device worked out says so. */
+export function priceLine(p: NonNullable<Recap["price"]>): string {
+  const tax = p.taxes === "in" ? `, ${t("agentTaxIn")}` : p.taxes === "out" ? `, ${t("agentTaxOut")}` : ""
+  if (p.basis === "total") return t("agentRecapPriceTotal", `${p.amount}${tax}`)
+  if (p.basis === "unknown") return t("agentRecapPriceUnknown", `${p.amount}${tax}`)
+  const each = `${p.amount} ${t(p.basis === "night" ? "agentBasisNight" : p.basis === "person" ? "agentBasisPerson" : "agentBasisUnit")}${tax}`
+  return p.count && p.worked ? t("agentRecapPriceWorked", each, String(p.count), p.worked) : t("agentRecapPriceEach", each)
 }
 
 export function stepText(state: Pick<PanelAgent, "pending">): string {

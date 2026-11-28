@@ -1308,5 +1308,14 @@
   "agentRecapWhat": "預訂：{0}",
   "agentRecapAsked": "你要的是：{0}",
   "agentRecapOtherPlace": "換了地方：第一家沒有合適的時間",
-  "agentRecapTerms": "頁面上的取消條款：{0}"
+  "agentRecapTerms": "頁面上的取消條款：{0}",
+  "agentRecapPriceTotal": "整個住宿或訂單的價格（依頁面顯示）：{0}",
+  "agentRecapPriceEach": "價格：{0}",
+  "agentRecapPriceWorked": "價格：{0} × {1} = {2}（由 ContextFlow 計算，不是頁面的總價）",
+  "agentRecapPriceUnknown": "價格：{0}（頁面未說明以什麼計）",
+  "agentBasisNight": "每晚",
+  "agentBasisPerson": "每人",
+  "agentBasisUnit": "每件",
+  "agentTaxIn": "含稅",
+  "agentTaxOut": "不含稅"
 }

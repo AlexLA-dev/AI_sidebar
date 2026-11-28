@@ -1308,5 +1308,14 @@
   "agentRecapWhat": "Đặt: {0}",
   "agentRecapAsked": "Bạn đã yêu cầu: {0}",
   "agentRecapOtherPlace": "Nơi khác: nơi đầu tiên không có giờ phù hợp",
-  "agentRecapTerms": "Hủy, theo trang: {0}"
+  "agentRecapTerms": "Hủy, theo trang: {0}",
+  "agentRecapPriceTotal": "Giá cho cả kỳ lưu trú hoặc đơn hàng, như trang hiển thị: {0}",
+  "agentRecapPriceEach": "Giá: {0}",
+  "agentRecapPriceWorked": "Giá: {0} × {1} = {2} — do ContextFlow tính, không phải tổng của trang",
+  "agentRecapPriceUnknown": "Giá: {0} (trang không ghi tính theo gì)",
+  "agentBasisNight": "mỗi đêm",
+  "agentBasisPerson": "mỗi người",
+  "agentBasisUnit": "mỗi cái",
+  "agentTaxIn": "đã gồm thuế",
+  "agentTaxOut": "chưa gồm thuế"
 }

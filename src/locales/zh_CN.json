@@ -1308,5 +1308,14 @@
   "agentRecapWhat": "预订：{0}",
   "agentRecapAsked": "你要的是：{0}",
   "agentRecapOtherPlace": "换了地方：第一家没有合适的时间",
-  "agentRecapTerms": "页面上的取消条款：{0}"
+  "agentRecapTerms": "页面上的取消条款：{0}",
+  "agentRecapPriceTotal": "整个住宿或订单的价格（按页面显示）：{0}",
+  "agentRecapPriceEach": "价格：{0}",
+  "agentRecapPriceWorked": "价格：{0} × {1} = {2}（由 ContextFlow 计算，不是页面的总价）",
+  "agentRecapPriceUnknown": "价格：{0}（页面未说明按什么计）",
+  "agentBasisNight": "每晚",
+  "agentBasisPerson": "每人",
+  "agentBasisUnit": "每件",
+  "agentTaxIn": "含税",
+  "agentTaxOut": "不含税"
 }

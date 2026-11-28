@@ -1308,5 +1308,14 @@
   "agentRecapWhat": "予約内容：{0}",
   "agentRecapAsked": "ご希望：{0}",
   "agentRecapOtherPlace": "別の場所：最初の場所に合う時間がありませんでした",
-  "agentRecapTerms": "ページに書かれたキャンセル条件：{0}"
+  "agentRecapTerms": "ページに書かれたキャンセル条件：{0}",
+  "agentRecapPriceTotal": "滞在全体・注文全体の料金（ページの表示どおり）：{0}",
+  "agentRecapPriceEach": "料金：{0}",
+  "agentRecapPriceWorked": "料金：{0} × {1} = {2}（ContextFlowの計算で、ページの合計ではありません）",
+  "agentRecapPriceUnknown": "料金：{0}（何あたりかはページに書かれていません）",
+  "agentBasisNight": "1泊あたり",
+  "agentBasisPerson": "1名あたり",
+  "agentBasisUnit": "1点あたり",
+  "agentTaxIn": "税込",
+  "agentTaxOut": "税抜"
 }

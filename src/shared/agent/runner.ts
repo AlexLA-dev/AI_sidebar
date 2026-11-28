@@ -10,10 +10,11 @@
 import { APPLE_TOOLS } from "./call.ts"
 import { dayItems, dayOf, dayWords, daysInText, isDateLabel, showsDay, weekdayOnly } from "./dates.ts"
 import { wordTest } from "./match.ts"
+import { pricedIn, basesIn, basisWords, type Basis } from "./basis.ts"
 import { ADDRESS_STOP_WORDS, BOOKING_WORDS, CANCEL_TERMS_WORDS, NEXT_FREE_WORDS } from "./words.ts"
 export { dayItems, isDateLabel }
 import { classify, entryPress } from "./classify.ts"
-import { countRefusal } from "./counts.ts"
+import { countRefusal, peopleSaid } from "./counts.ts"
 import { keyOfAutocomplete, liveEntries, modelKey, shapeValue, withNameParts, type FormEntry } from "./formdata.ts"
 import { hostOf, sameSite, siteOfHost, type SitePolicy } from "./sites.ts"
 import { pageSubject, subjectLine, titleName } from "./subject.ts"
@@ -75,6 +76,10 @@ export interface Recap {
   // its card, or their answer, approved it).
   service?: string
   serviceOther?: string
+  // Decision 24 (round 146): the price with its basis — the page's own total for the whole stay or order when it shows
+  // one; otherwise the per-night, per-person or per-unit amount with its count and the device's sum (worked), never
+  // shown as the page's total; or one amount whose basis the page doesn't say.
+  price?: { amount: string; basis: Basis; taxes?: "in" | "out"; count?: number; worked?: string }
 }
 
 export interface AgentState {
@@ -172,6 +177,10 @@ export interface AgentState {
   // A stay's or a rental's days as set_dates set them (its first day, and its last when known): pressing either by hand
   // afterwards is never refused (round 141: a stays site's last day refused as «before the asked day» and «pressed already»).
   stay?: { in: string; out?: string }
+  // Decision 24: the price limit's question was asked (the page showed no amount of its basis), and how many answers
+  // the person had given when the press was refused (an answer after it approves the press).
+  limitAsked?: boolean
+  limitAt?: number
   // The outline's parts the model opened on this page (read_page with an outline): they stay open (round 139).
   openParts?: { page: string; parts: number[] }
   slotRefusals?: number
@@ -1668,6 +1677,7 @@ export function recapOf(state: AgentState, map: PageMap, always = false): Recap 
   // «Booking: Fri, Dec 4 – Sun, Dec 6» with no place after the stay was opened from a script-opened card.)
   const subject = pageSubject(map)
   const place = (tried && state.venues?.list.find((v) => v.url === tried)?.name) || b.venue || (subject?.kind === "place" ? subject.name : "") || state.placeOpened || ""
+  const price = recapPrice(state, map)
   return {
     ...(place ? { place: place.slice(0, 80) } : {}),
     ...(p.date || b.date ? { date: p.date || b.date } : {}),
@@ -1679,8 +1689,42 @@ export function recapOf(state: AgentState, map: PageMap, always = false): Recap 
     ...(terms ? { terms: terms.slice(0, 220) } : {}),
     ...(state.bounced ? { again: { field: state.bounced.field.slice(0, 60), ...(state.staleFix?.to ? { to: state.staleFix.to.slice(0, 60) } : {}) } } : {}),
     ...(state.servicePressed ? { service: state.servicePressed.slice(0, 80) } : {}),
-    ...(state.serviceOK && state.serviceOffer ? { serviceOther: state.serviceOffer.asked.slice(0, 60) } : {})
+    ...(state.serviceOK && state.serviceOffer ? { serviceOther: state.serviceOffer.asked.slice(0, 60) } : {}),
+    ...(price ? { price } : {})
   }
+}
+
+/** Decision 24: the recap's price — the page's total when it shows one (the largest, after subtotals); else the first
+ *  per-night, per-person or per-unit amount with its count and the device's sum; else the page's one amount, its basis
+ *  unknown. Never two bases as one. */
+export function recapPrice(state: AgentState, map: PageMap): Recap["price"] | undefined {
+  const all = pricedIn(map.text ?? "")
+  if (!all.length) return undefined
+  const totals = all.filter((p) => p.basis === "total")
+  if (totals.length) {
+    const t = totals.reduce((a, b) => (b.value > a.value ? b : a))
+    return { amount: t.raw, basis: "total", ...(t.taxes ? { taxes: t.taxes } : {}), ...(t.count ? { count: t.count } : {}) }
+  }
+  const each = all.find((p) => p.basis === "night" || p.basis === "person" || p.basis === "unit")
+  if (each) {
+    const b = state.plan?.booking
+    const nights = state.stay?.in && state.stay.out ? Math.round((Date.parse(state.stay.out) - Date.parse(state.stay.in)) / 86_400_000) : b?.dateEnd ? Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000) : 0
+    const n = each.count ?? (each.basis === "night" ? nights : peopleSaid(state.request) ?? 0)
+    return { amount: each.raw, basis: each.basis, ...(each.taxes ? { taxes: each.taxes } : {}), ...(n > 1 ? { count: n, worked: withValue(each.raw, each.value * n) } : {}) }
+  }
+  return new Set(all.map((p) => p.value)).size === 1 ? { amount: all[0].raw, basis: "unknown" } : undefined
+}
+
+/** An amount as the page writes it with another value in its place, in the page's own grouping («3 900 ₽» → «7 800 ₽»). */
+export function withValue(raw: string, v: number): string {
+  const num = /\d[\d\s\u00a0\u202f.,']*\d|\d/.exec(raw)
+  if (!num) return raw
+  const sep = /\d[\s\u00a0\u202f]\d{3}(?!\d)/.test(num[0]) ? " " : /\d,\d{3}(?!\d)/.test(num[0]) ? "," : /\d\.\d{3}(?!\d)/.test(num[0]) ? "." : ""
+  const dec = sep === "," ? "." : sep === "." ? "," : /,\d{1,2}$/.test(num[0]) ? "," : "."
+  const whole = Math.trunc(v)
+  const cents = Math.round((v - whole) * 100)
+  const grouped = sep ? String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, sep) : String(whole)
+  return raw.replace(num[0], cents ? `${grouped}${dec}${String(cents).padStart(2, "0")}` : grouped)
 }
 
 /** A date field on the page (a widget's own setting) whose value is another day than the asked one, or null. */
@@ -1850,6 +1894,33 @@ async function slotRefusal(state: AgentState, io: RunnerIO, call: ToolCall, labe
 }
 
 /** Decision 20: a time across the request's stated bound («after 18:00»: 17:30), said to the model; null inside it. */
+/** Decision 24: the booking's press against the person's price limit — refused when every amount of the limit's basis
+ *  (and currency) on the page is over it, or, once, when the page shows none of its basis (the device names what it
+ *  found). Any answer of the person's after the refusal approves the press. */
+export function limitWhy(state: AgentState, map: PageMap): { why: string; rule: AgentRule } | null {
+  const b = state.plan?.booking
+  if (!b?.priceMax) return null
+  const answered = (state.replies?.length ?? 0) > (state.limitAt ?? -1) && state.limitAt !== undefined
+  if (answered) return null
+  const basis: Basis = b.priceBasis ?? "unknown"
+  const cur = (b.priceCur ?? "").toLowerCase().replace(/\s/g, "")
+  const curOf = (raw: string) => raw.replace(/[\d\s\u00a0\u202f.,']/g, "").toLowerCase()
+  const all = pricedIn(map.text ?? "")
+  const same = all.filter((p) => p.basis === basis && (!cur || curOf(p.raw) === cur || curOf(p.raw).includes(cur) || cur.includes(curOf(p.raw))))
+  const limit = `${b.priceCur ?? ""}${b.priceMax} ${basisWords(basis)}`.trim()
+  if (same.length) {
+    if (same.some((p) => p.value <= b.priceMax!)) return null
+    state.limitAt = state.replies?.length ?? 0
+    const shown = same.slice(0, 2).map((p) => `${p.raw} ${basisWords(p.basis)}`).join(", ")
+    return { rule: "price_limit", why: `the page's price, ${shown}, is over the person's limit (${limit}): no booking's press — ask them (ask_user: the price as the page shows it, its basis, and their limit), or choose another that fits, or end with what you found` }
+  }
+  if (!all.length || state.limitAsked) return null
+  state.limitAsked = true
+  state.limitAt = state.replies?.length ?? 0
+  const found = all.slice(0, 3).map((p) => `${p.raw} ${basisWords(p.basis)}`).join(", ")
+  return { rule: "price_basis", why: `the person's limit is ${limit}, and the page shows no amount of that basis — it shows ${found}${basesIn(map.text ?? "").length > 1 ? " (different bases: never compare or add them)" : ""}: no booking's press yet — ask the person once whether it fits their limit (ask_user, the page's amounts with their bases as shown), never work it out against the limit yourself` }
+}
+
 export function boundWhy(b: PlanBooking, time: string): string | null {
   if (b.notBefore && time < b.notBefore) return `${time} is outside the time the request states (not before ${b.notBefore}): choose a slot at ${b.notBefore} or later, or ask with the page's nearest real slots`
   if (b.notAfter && time > b.notAfter) return `${time} is outside the time the request states (not after ${b.notAfter}): choose a slot at ${b.notAfter} or earlier, or ask with the page's nearest real slots`
@@ -2581,6 +2652,21 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
         rule(state, "time_bound")
         state.log.push({ call, target: target ?? undefined, result: `refused: ${why}` })
         state.refused = why
+        continue
+      }
+      // (Decision 24: a price limit the person gave, checked only against the page's amounts of its basis; no such amount
+      // on the page — the device says which it found and asks once. An answer of the person's after it approves it.)
+      const over = limitWhy(state, map)
+      if (over?.rule === "price_limit") {
+        rule(state, "price_limit")
+        state.log.push({ call, target: target ?? undefined, result: `refused: ${over.why}` })
+        state.refused = over.why
+        continue
+      }
+      if (over) {
+        rule(state, "price_basis")
+        state.log.push({ call, target: target ?? undefined, result: `refused: ${over.why}` })
+        state.refused = over.why
         continue
       }
       const entering = !!seenItem && entryPress(seenItem) && !dateControlShown(map)

@@ -1308,5 +1308,14 @@
   "agentRecapWhat": "Prenoto: {0}",
   "agentRecapAsked": "Avevi chiesto: {0}",
   "agentRecapOtherPlace": "Altro posto: il primo non aveva un orario adatto",
-  "agentRecapTerms": "Cancellazione, come dice la pagina: {0}"
+  "agentRecapTerms": "Cancellazione, come dice la pagina: {0}",
+  "agentRecapPriceTotal": "Prezzo per tutto il soggiorno o l'ordine, come lo mostra la pagina: {0}",
+  "agentRecapPriceEach": "Prezzo: {0}",
+  "agentRecapPriceWorked": "Prezzo: {0} × {1} = {2}, calcolato da ContextFlow, non è il totale della pagina",
+  "agentRecapPriceUnknown": "Prezzo: {0} (la pagina non dice per cosa)",
+  "agentBasisNight": "a notte",
+  "agentBasisPerson": "a persona",
+  "agentBasisUnit": "cadauno",
+  "agentTaxIn": "tasse incluse",
+  "agentTaxOut": "tasse escluse"
 }

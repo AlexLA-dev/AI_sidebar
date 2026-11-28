@@ -1308,5 +1308,14 @@
   "agentRecapWhat": "Booking: {0}",
   "agentRecapAsked": "You asked for: {0}",
   "agentRecapOtherPlace": "Another place: the first had no time that fits",
-  "agentRecapTerms": "Cancelling, as the page says: {0}"
+  "agentRecapTerms": "Cancelling, as the page says: {0}",
+  "agentRecapPriceTotal": "Price for the whole stay or order, as the page shows it: {0}",
+  "agentRecapPriceEach": "Price: {0}",
+  "agentRecapPriceWorked": "Price: {0} × {1} = {2} — worked out by ContextFlow, not the page's total",
+  "agentRecapPriceUnknown": "Price: {0} (the page doesn't say per what)",
+  "agentBasisNight": "a night",
+  "agentBasisPerson": "a person",
+  "agentBasisUnit": "each",
+  "agentTaxIn": "taxes included",
+  "agentTaxOut": "taxes not included"
 }

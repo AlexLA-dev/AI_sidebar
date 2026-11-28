@@ -1308,5 +1308,14 @@
   "agentRecapWhat": "Бронирую: {0}",
   "agentRecapAsked": "Вы просили: {0}",
   "agentRecapOtherPlace": "Другое место: в первом не было подходящего времени",
-  "agentRecapTerms": "Отмена, как пишет страница: {0}"
+  "agentRecapTerms": "Отмена, как пишет страница: {0}",
+  "agentRecapPriceTotal": "Цена за весь срок или заказ, как на странице: {0}",
+  "agentRecapPriceEach": "Цена: {0}",
+  "agentRecapPriceWorked": "Цена: {0} × {1} = {2} — посчитано ContextFlow, это не итог страницы",
+  "agentRecapPriceUnknown": "Цена: {0} (страница не пишет, за что)",
+  "agentBasisNight": "за ночь",
+  "agentBasisPerson": "с человека",
+  "agentBasisUnit": "за штуку",
+  "agentTaxIn": "с налогами",
+  "agentTaxOut": "без налогов"
 }

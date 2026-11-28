@@ -1308,5 +1308,14 @@
   "agentRecapWhat": "سأحجز: {0}",
   "agentRecapAsked": "طلبتَ: {0}",
   "agentRecapOtherPlace": "مكان آخر: لم يكن في الأول وقت مناسب",
-  "agentRecapTerms": "الإلغاء كما تقول الصفحة: {0}"
+  "agentRecapTerms": "الإلغاء كما تقول الصفحة: {0}",
+  "agentRecapPriceTotal": "السعر للإقامة أو الطلب كاملًا كما تعرضه الصفحة: {0}",
+  "agentRecapPriceEach": "السعر: {0}",
+  "agentRecapPriceWorked": "السعر: {0} × {1} = {2} — حسبه ContextFlow، وليس إجمالي الصفحة",
+  "agentRecapPriceUnknown": "السعر: {0} (لا تذكر الصفحة على أي أساس)",
+  "agentBasisNight": "لليلة",
+  "agentBasisPerson": "للشخص",
+  "agentBasisUnit": "للقطعة",
+  "agentTaxIn": "شامل الضرائب",
+  "agentTaxOut": "غير شامل الضرائب"
 }
