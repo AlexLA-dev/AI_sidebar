@@ -21,6 +21,7 @@ import { pageSubject, subjectLine, titleName } from "./subject.ts"
 import { cardsOf, onVenue, rankVenues, termFits, venueNote, venueOf, venuesOn, type Venue } from "./venues.ts"
 import { addDays, freeLineIn, honestChoices, looksLikeSlot, nearerTimes, pageChoices, readRules, rulesLine, shiftZone, timesIn } from "./rules.ts"
 import { setDates, type DatesIO, type DatesResult } from "./setdates.ts"
+import { addressPage, addressWithDates } from "./addrdates.ts"
 import { codesIn, codesOf, deviceRegion, dialControl, dialNames, fixedPrefix, internationalDigits, nationalPart, type DialChoice } from "./phone.ts"
 import { pageKind } from "./events.ts"
 import { addContactFill, NAME_SAID, bareLabel, buildPlan, contactField, contactKind, requestGives, pathOf, checkPlan, contactAsked, covered, fieldKind, keyKind, factKey, factLabel, missingPress, personWords, requestWithAnswers, planLine, planNeedsPerson, contactInWords, priceChanged, saidInWords, savedAnswers, type Perm, type PlanBooking, type PlanQuestion, type TaskPlan, DAY_KINDS, sameTaskPage, windowOf } from "./taskplan.ts"
@@ -181,6 +182,10 @@ export interface AgentState {
   // the person had given when the press was refused (an answer after it approves the press).
   limitAsked?: boolean
   limitAt?: number
+  // Decision 25: the device set the dates again once after a mismatch (at set_dates or before the booking's press).
+  datesRepaired?: boolean
+  // Decision 26: sites whose address didn't take the dates (the page's controls showed others): controls only there.
+  addressOff?: string[]
   // The outline's parts the model opened on this page (read_page with an outline): they stay open (round 139).
   openParts?: { page: string; parts: number[] }
   slotRefusals?: number
@@ -711,11 +716,11 @@ export const NEW_TAB_ID = "newtab"
 
 /** An address's own words, for a link that stands for it: its host and its path's and query's words, never digits or
  *  ids alone («agoda.com hotel paris le marais checkin»). (Decision 22.) */
-export function addressWords(url: string): string {
+export function addressWords(url: string, query = true): string {
   try {
     const u = new URL(url)
     const host = u.hostname.toLowerCase().replace(/^www\./, "")
-    let tail = `${u.pathname} ${[...u.searchParams.keys()].join(" ")}`
+    let tail = query ? `${u.pathname} ${[...u.searchParams.keys()].join(" ")}` : u.pathname
     try {
       tail = decodeURIComponent(tail)
     } catch {
@@ -731,8 +736,10 @@ export function addressWords(url: string): string {
 /** A «go» to `url` on `map` passes its class here as any link would (decision 22's checks), by the address's words. */
 const ADDRESS_STOP = new Set(ADDRESS_STOP_WORDS.map((w) => w.toLowerCase()))
 function goFree(state: AgentState, io: RunnerIO, map: PageMap, url: string, words: string): boolean {
-  if (words.toLowerCase().split(" ").slice(1).some((w) => ADDRESS_STOP.has(w))) return false
-  const item = { id: NEW_TAB_ID, role: "link", label: words.replace(/^\S+\s?/, "") || words, href: mapHref(url, map.url) } as MapItem
+  // (The path's words: a query's names are a page's settings — «checkout» a stay's last day, «order» a sort.)
+  if (addressWords(url, false).toLowerCase().split(" ").slice(1).some((w) => ADDRESS_STOP.has(w))) return false
+  const path = addressWords(url, false)
+  const item = { id: NEW_TAB_ID, role: "link", label: path.replace(/^\S+\s?/, "") || words, href: mapHref(url, map.url) } as MapItem
   const m = { ...map, items: [...map.items.filter((i) => i.id !== NEW_TAB_ID), item] }
   const v = classify({ tool: "go", id: NEW_TAB_ID, why: "" }, { map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) })
   return v.cls === "free"
@@ -2670,11 +2677,31 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
         continue
       }
       const entering = !!seenItem && entryPress(seenItem) && !dateControlShown(map)
+      // (Decision 25: the page shows other days than the booking's: the device sets them again itself, once — the
+      // address first, then the controls — and reads the page; only then does the model hear what it shows.)
+      const wrongDays = !entering && !state.datesRepaired && lastPressPage(map) && unsetDays(state, map) ? otherShown(map, state.plan.booking.date, state.plan.booking.dateEnd) ?? (otherDaySet(map, state.plan.booking.date) ? "another day marked chosen" : null) : null
+      let repairNote = ""
+      if (wrongDays) {
+        state.datesRepaired = true
+        const bk = state.plan.booking
+        const went = await datesStep(state, io, map, { tool: "set_dates", why: "", date: bk.date }, true)
+        const now = await io.map({}).catch(() => null)
+        const asked = `${dayWords(bk.date)}${bk.dateEnd ? ` to ${dayWords(bk.dateEnd)}` : ""}`
+        if (now && bookingDays(state, now)) {
+          const why = `the page showed other days (${wrongDays}) than the booking's (${asked}), so the device set them again itself (${(went?.line ?? "").slice(0, 160)}); the page now shows the asked days: read it and press the booking's step again`
+          rule(state, "days_unset")
+          state.log.push({ call, target: target ?? undefined, result: `refused: ${why}` })
+          state.refused = why
+          continue
+        }
+        // (Still other days: the usual refusal, with both sets of days — the question to the person passes.)
+        repairNote = `the page shows ${(now ? otherShown(now, bk.date, bk.dateEnd) : null) ?? wrongDays}, the booking's days are ${asked}; the device set them again once and the page doesn't keep them — ask the person with both (ask_user)`
+      }
       const unset0 = entering ? null : unsetDays(state, map)
       const unset = unset0 && !lastPressPage(map) && dayNote(state, io, "days_unset", unset0) ? null : unset0
       if (unset) {
         rule(state, "days_unset")
-        state.log.push({ call, target: target ?? undefined, result: `refused: ${unset}` })
+        state.log.push({ call, target: target ?? undefined, result: `refused: ${unset}${repairNote ? `; ${repairNote}` : ""}` })
         state.refused = unset
         state.dateRefusals = (state.dateRefusals ?? 0) + 1
         if (state.dateRefusals >= 3) {
@@ -2982,7 +3009,24 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
     },
     stopped: async () => !!(await io.isStopped?.().catch(() => false))
   }
-  const r = await setDates({ date: from, end: nights ? addDays(from, nights) : undefined, last, from: b.from, until: b.until, byDays: DAY_KINDS.has(b.kind) }, dio)
+  const ask = (day: string) => ({ date: day, end: nights ? addDays(day, nights) : undefined, last, from: b.from, until: b.until, byDays: DAY_KINDS.has(b.kind) })
+  // Decision 26: the page's own address first, when it carries the days; then its controls.
+  let r = (await addressStep(state, io, map, from, nights ? addDays(from, nights) : undefined)) ?? (await setDates(ask(from), dio))
+  // Decision 25: set, but the page's own date field or address shows other days: the device sets them again, once
+  // (the address first, then the controls with decision 17's apply), and reads the page before saying what it shows.
+  if (!r.fallback && !r.stopped && r.landed && !state.datesRepaired) {
+    const endNow = nights ? addDays(r.landed, nights) : undefined
+    const after = await io.map({}).catch(() => null)
+    const wrong = after ? otherShown(after, r.landed, endNow) : null
+    if (after && wrong) {
+      state.datesRepaired = true
+      const again = (await addressStep(state, io, after, r.landed, endNow)) ?? (await setDates(ask(r.landed), dio))
+      const now = await io.map({}).catch(() => null)
+      const still = now ? otherShown(now, r.landed, endNow) : null
+      const asked = `${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""}`
+      r = { ...again, full: [...r.full, ...again.full], landed: again.landed ?? r.landed, line: `${r.line}; the page showed other days (${wrong}), so the device set them again: ${again.line}${still ? `; it still shows ${still}, not ${asked} — don't press the booking's last step: tell the person both (ask_user)` : ""}` }
+    }
+  }
   if (r.fallback) state.datesNone = [...(state.datesNone ?? []), page].slice(-12)
   if (r.landed) {
     state.sawDate = true
@@ -2995,6 +3039,40 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   state.lines.push(line({ ...call, date: r.landed ?? from }, { cls: "free", reason: "dates" }, null, !r.fallback && !r.stopped, moved || undefined))
   if (r.stopped) state.status = "stopped"
   return r
+}
+
+/** Decision 26: the dates set through the page's own address (its values recognised by value), on a page that shows
+ *  or searches, through the same checks as any «go»; then the page's controls must show them, or the site goes back to
+ *  its controls for the rest of the task. Null: not this way. */
+async function addressStep(state: AgentState, io: RunnerIO, map: PageMap, date: string, end: string | undefined): Promise<DatesResult | null> {
+  if (!io.open) return null
+  const site = siteOfHost(hostOf(map.url))
+  if (state.addressOff?.includes(site) || !addressPage(map, detailsForm(map))) return null
+  const nights = end ? Math.round((Date.parse(end) - Date.parse(date)) / 86_400_000) : undefined
+  const ch = addressWithDates(map, { date, end, nights, people: peopleSaid(state.request) ?? state.ruleParty })
+  if (!ch || !sameSite(hostOf(ch.url), hostOf(map.url)) || !goFree(state, io, map, ch.url, addressWords(ch.url))) return null
+  const went = await io.open(ch.url).then(() => true, () => false)
+  if (went) await io.waitPage().catch(() => {})
+  const after = went ? await io.map({}).catch(() => null) : null
+  if (!after || !showsDay(after, date) || (end && !showsDay(after, end)) || otherShown(after, date, end)) {
+    state.addressOff = [...(state.addressOff ?? []), site]
+    return null
+  }
+  return { line: `the device set the dates through the page's own address (${ch.changed.join("; ")}): the page now shows ${dayWords(date)}${end ? ` to ${dayWords(end)}` : ""}`, landed: date, full: [], presses: 0 }
+}
+
+/** Other days than these on the page: a date field's value (widgetDay), or the dates its address carries. */
+export function otherShown(map: PageMap, date: string, end?: string): string | null {
+  const field = widgetDay(map, date, end)
+  if (field) return `«${field.label || "date"}» shows ${field.value}`
+  let days: string[] = []
+  try {
+    days = [...new URL(map.url).searchParams.values()].flatMap((v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? [v] : /^20\d{6}$/.test(v) ? [`${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6)}`] : []))
+  } catch {
+    return null
+  }
+  const off = days.filter((d) => d !== date && d !== end)
+  return off.length && !days.includes(date) ? `the page's address carries ${off.slice(0, 2).join(", ")}` : null
 }
 
 /** The page as set_dates remembers it: origin and path. */
