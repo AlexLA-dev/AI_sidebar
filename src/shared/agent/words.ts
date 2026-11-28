@@ -547,3 +547,21 @@ export const NAV_AWAY = [
   "查看購物車", "載入更多", "搜尋", "繼續購物",
   "đến giỏ hàng", "xem giỏ hàng", "xem thêm", "tải thêm", "tìm kiếm", "quay lại", "tiếp tục mua sắm"
 ]
+
+// Round 146, decision 22: an address's words that make it a payment, an order's or a sign-in page — never opened by the
+// device itself (the model's «go» to it is classed as any link). Matched as whole words of an address's path and query
+// names (addressWords), in the 15 languages as addresses write them (often Latin even in other scripts).
+export const ADDRESS_STOP_WORDS = [
+  "pay", "payment", "payments", "checkout", "billing", "cart", "basket", "purchase", "wallet", "card", "order", "orders", "invoice",
+  "login", "logon", "signin", "sign", "auth", "oauth", "sso", "account", "accounts", "register", "signup", "password", "authorize",
+  "oplata", "oplatit", "korzina", "zakaz", "vhod", "voiti", "registratsiya", "оплата", "корзина", "заказ", "вход", "войти", "регистрация", "оплатити", "кошик", "замовлення", "вхід",
+  "kasse", "bezahlen", "zahlung", "warenkorb", "bestellung", "anmelden", "anmeldung", "konto", "registrieren",
+  "paiement", "payer", "panier", "commande", "connexion", "compte", "inscription",
+  "pago", "pagar", "carrito", "pedido", "cuenta", "registro", "iniciar",
+  "pagamento", "pagare", "carrello", "ordine", "accedi", "accesso", "conta", "carrinho", "entrar", "cadastro",
+  "odeme", "ödeme", "sepet", "siparis", "sipariş", "giris", "giriş", "kayit", "kayıt", "hesap",
+  "الدفع", "دفع", "السلة", "طلب", "تسجيل", "الدخول", "حساب",
+  "決済", "支払い", "カート", "注文", "ログイン", "会員登録", "결제", "장바구니", "주문", "로그인", "회원가입",
+  "支付", "付款", "结账", "結帳", "购物车", "購物車", "订单", "訂單", "登录", "登錄", "登入", "注册", "註冊",
+  "thanhtoan", "giohang", "dangnhap", "dangky"
+]

@@ -10,7 +10,7 @@
 import { APPLE_TOOLS } from "./call.ts"
 import { dayItems, dayOf, dayWords, daysInText, isDateLabel, showsDay, weekdayOnly } from "./dates.ts"
 import { wordTest } from "./match.ts"
-import { BOOKING_WORDS, CANCEL_TERMS_WORDS, NEXT_FREE_WORDS } from "./words.ts"
+import { ADDRESS_STOP_WORDS, BOOKING_WORDS, CANCEL_TERMS_WORDS, NEXT_FREE_WORDS } from "./words.ts"
 export { dayItems, isDateLabel }
 import { classify, entryPress } from "./classify.ts"
 import { countRefusal } from "./counts.ts"
@@ -636,8 +636,26 @@ async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict:
   // (The place a tap opened from a list, by its card's name: the recap names it when the page doesn't.)
   if (!idle && pressed && (state.venues?.list.some((v) => v.name === pressed) || result.opened)) state.placeOpened = pressed
   if (result.opened) {
-    state.openedLink = { url: result.opened, from: pressed }
-    state.log[state.log.length - 1].result = `the page tried to open ${result.opened} in a new tab, which the browser keeps the task out of: to open it here, go to link #${NEW_TAB_ID}`
+    // Decision 22 (round 146, the director's): the tap passed its class; a same-site address it opened in a new tab is
+    // opened here by the device at once, when a «go» to it passes the same checks (its address's words judged as a
+    // link's: never a payment or sign-in address). Another site's, or one those checks stop: a link the model may go to,
+    // labelled with the address's own words — never the pressed control's (Agoda: «€ 39 (opens in a new tab)» read as pay).
+    const words = addressWords(result.opened)
+    const now = await io.map({}).catch(() => null)
+    const opened = result.opened
+    const here = !!now && !!io.open && sameSite(hostOf(opened), hostOf(now.url)) && goFree(state, io, now, opened, words)
+    if (here) {
+      const went = await io.open!(opened).then(() => true, () => false)
+      if (went) await io.waitPage().catch(() => {})
+      state.openedLink = undefined
+      state.log[state.log.length - 1].result = went
+        ? `the page opened ${mapHref(opened, now!.url)} in a new tab; the device opened it here: the page is now ${mapHref(opened, now!.url)} — read it and go on`
+        : `the page tried to open ${mapHref(opened, now!.url)} in a new tab, and it couldn't be opened here`
+      if (went) result = { ...result, navigated: true }
+    } else {
+      state.openedLink = { url: opened, from: words }
+      state.log[state.log.length - 1].result = `the page tried to open ${opened} in a new tab, which the browser keeps the task out of: to open it here, go to link #${NEW_TAB_ID}`
+    }
   }
   // The page's world couldn't be watched and the tap did nothing: the browser likely blocked a new tab the agent's tap
   // can't open. The person taps it themselves; the device follows the tab it opens (background: onCreated).
@@ -681,6 +699,35 @@ function mapHref(url: string, page: string): string {
 
 /** The map item the address a tap tried to open in a new tab stands as (the model goes to it like any link). */
 export const NEW_TAB_ID = "newtab"
+
+/** An address's own words, for a link that stands for it: its host and its path's and query's words, never digits or
+ *  ids alone («agoda.com hotel paris le marais checkin»). (Decision 22.) */
+export function addressWords(url: string): string {
+  try {
+    const u = new URL(url)
+    const host = u.hostname.toLowerCase().replace(/^www\./, "")
+    let tail = `${u.pathname} ${[...u.searchParams.keys()].join(" ")}`
+    try {
+      tail = decodeURIComponent(tail)
+    } catch {
+      // (A malformed escape: the raw words.)
+    }
+    const words = tail.split(/[^\p{L}\p{N}]+/u).filter((w) => /\p{L}/u.test(w) && !/^[a-f0-9]{8,}$/i.test(w) && w.length <= 30)
+    return [host, ...words].join(" ").slice(0, 70)
+  } catch {
+    return "new tab"
+  }
+}
+
+/** A «go» to `url` on `map` passes its class here as any link would (decision 22's checks), by the address's words. */
+const ADDRESS_STOP = new Set(ADDRESS_STOP_WORDS.map((w) => w.toLowerCase()))
+function goFree(state: AgentState, io: RunnerIO, map: PageMap, url: string, words: string): boolean {
+  if (words.toLowerCase().split(" ").slice(1).some((w) => ADDRESS_STOP.has(w))) return false
+  const item = { id: NEW_TAB_ID, role: "link", label: words.replace(/^\S+\s?/, "") || words, href: mapHref(url, map.url) } as MapItem
+  const m = { ...map, items: [...map.items.filter((i) => i.id !== NEW_TAB_ID), item] }
+  const v = classify({ tool: "go", id: NEW_TAB_ID, why: "" }, { map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) })
+  return v.cls === "free"
+}
 
 // The request pointing into the chat it came from, in the panel's languages: an ordinal, «that one», «the one you
 // suggested», «there» (a place the chat named). Without one, a place only the chat names isn't the person's.
@@ -1898,7 +1945,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     if (state.openedLink && !state.openedLink.page) state.openedLink.page = map.url
     // (Never a stale one: the check and the open go by the same address.)
     map = { ...map, items: map.items.filter((i) => i.id !== NEW_TAB_ID) }
-    if (state.openedLink) map.items.push({ id: NEW_TAB_ID, role: "link", label: `${state.openedLink.from || "new tab"} (opens in a new tab)`.slice(0, 80), href: mapHref(state.openedLink.url, map.url) } as MapItem)
+    if (state.openedLink) map.items.push({ id: NEW_TAB_ID, role: "link", label: `${state.openedLink.from || addressWords(state.openedLink.url)} (opens in a new tab)`.slice(0, 90), href: mapHref(state.openedLink.url, map.url) } as MapItem)
     checkDayLine(state, map)
     noteVenues(state, map)
     // A layer over the page that isn't the task (rewards, a newsletter, the site's app, notifications, location): closed
