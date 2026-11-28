@@ -18,7 +18,7 @@ const LANGS = ["ar", "de", "en", "es", "fr", "it", "ja", "ko", "pt_BR", "ru", "t
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let taste: Record<string, (...args: any[]) => any>
-let plans: { tierLines: (plan: string, facts: unknown, feature?: string) => string[] }
+let plans: { tierLines: (plan: string, facts: unknown, feature?: string, agent?: boolean) => string[] }
 before(async () => {
   ;(globalThis as { chrome?: unknown }).chrome = { i18n: undefined }
   const out = join(mkdtempSync(join(tmpdir(), "cf-taste-")), "taste.mjs")
@@ -58,6 +58,13 @@ test("the plans opened on a feature: Ultra's line for it first, its slide first"
   assert.match(plans.tierLines("ultra", FACTS, "listen")[0], /30 minutes a week/)
   assert.match(plans.tierLines("ultra", FACTS, "similar")[0], /10 searches a week/)
   assert.deepEqual([...plans.tierLines("ultra", FACTS, "similar")].sort(), [...ultra].sort())
+  // 2.8 (the director's F8): Pro names the agent first while the server has it on, in the app's Pro tab's words;
+  // Ultra's «Everything in Pro, plus» covers it, so its lines stay as they were.
+  const pro = plans.tierLines("pro", FACTS)
+  assert.deepEqual(plans.tierLines("pro", FACTS, undefined, true), ["It books for you, right on the page", ...pro])
+  assert.ok(!pro.some((line) => /books/.test(line)))
+  assert.deepEqual(plans.tierLines("ultra", FACTS, undefined, true), ultra)
+  for (const lang of LANGS) assert.ok(JSON.parse(read(`src/locales/${lang}.json`)).gAgentTitle, lang)
   // (2.8: the slide kept by name, the agent's only while the server has it on: tests/agent-switch-28.)
   assert.match(read("src/content/Gallery.tsx"), /useState<Slide>\(start \?\? \(ultra \? "listen" : SLIDES\[0\]\)\)/)
 })

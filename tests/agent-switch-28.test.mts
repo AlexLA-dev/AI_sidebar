@@ -66,6 +66,17 @@ test("the panel: Do in «+» and the send menu, the chip, the page line, the def
   assert.match(app, /if \(agentSwitch === "off"\) setAgentMode\(false\)/)
 })
 
+test("the plans sheet and the plans message: Pro's agent line only when known on (F8)", () => {
+  assert.match(read("src/content/Plans.tsx"), /const agent = agentSold\(useAgentSwitch\(status\)\)[\s\S]*tierLines\(plan, facts, feature, agent\)/)
+  assert.match(read("src/content/ux/PlanOffer.tsx"), /const agent = agentSold\(useAgentSwitch\(status\)\) && place !== "agent"[\s\S]*tierLines\(plan, facts, undefined, agent\)/)
+})
+
+test("the agent's plans message gives way to a note, a question, a new or another chat (F9)", () => {
+  const app = read("src/content/App.tsx")
+  assert.equal((app.match(/setMemoryOffer\(null\)\n\s*setAgentUpsell\(false\)/g) ?? []).length, 3)
+  assert.match(app, /const saveNote = useCallback[\s\S]{0,600}setAgentUpsell\(false\)\n\s*const url = source\.key\(\)/)
+})
+
 test("the panel's gallery: the agent's slide only when known on, the slide on screen kept by name", () => {
   const gallery = read("src/content/Gallery.tsx")
   assert.match(gallery, /const slides = agentSold\(useAgentSwitch\(\)\) \? SLIDES : SLIDES\.filter\(\(s\) => s !== "agent"\)/)

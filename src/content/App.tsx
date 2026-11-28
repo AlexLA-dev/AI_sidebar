@@ -1583,6 +1583,7 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
     setUndoBar(null)
     setFirstWin(null)
     setMemoryOffer(null)
+    setAgentUpsell(false)
     if (consent !== "ok") {
       setPending({ text: content, label: opts.label, action: opts.action, mode: opts.mode, via: opts.via })
       return
@@ -2008,6 +2009,9 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
     if (!content || portRef.current || askToken.current || shotBusyRef.current) return
     setUndoBar(null)
     setFirstWin(null)
+    // The agent's plans message gives way to the note, as it does to a question (the director's F9: the note went in
+    // above it and the chat stayed on the message, the note out of sight).
+    setAgentUpsell(false)
     const url = source.key()
     const full = source.quick()
     const id = threadRef.current
@@ -2363,6 +2367,7 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
     setMessages([])
     setError(null)
     setMemoryOffer(null)
+    setAgentUpsell(false)
     setView("chat")
   }, [stop])
   const newChat = useCallback(() => newChatIn(), [newChatIn])
@@ -2548,6 +2553,7 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
     setMessages(thread?.m ?? [])
     setError(null)
     setMemoryOffer(null)
+    setAgentUpsell(false)
     setView("chat")
     // Its answer still coming (asked before another chat was opened), or lost (build 91).
     if (thread) setTimeout(() => resumeRef.current(thread.m, id), 0)

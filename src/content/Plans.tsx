@@ -11,6 +11,8 @@ import { useEffect, useState } from "preact/hooks"
 import { t } from "../shared/i18n"
 import { DEFAULT_PLAN_FACTS, PLAN_RANK, periodOfProduct, planOfProduct, productOf, startPeriod, type PaidPlan, type Period } from "../shared/plan"
 import type { PlanFacts, StatusInfo } from "../shared/types"
+import { agentSold } from "../shared/agentSwitch"
+import { useAgentSwitch } from "./agentSwitch"
 import { Gallery } from "./Gallery"
 import { lastPrices } from "./store"
 import * as Icon from "./icons"
@@ -54,9 +56,11 @@ export function yearlySaving(monthly: string | undefined, yearly: string | undef
 /** An Ultra feature the sheet opens on (2.8, В7.4: Pro's taste of it is used): its line first, its slide first. */
 export type PlansFeature = "listen" | "similar"
 
-export function tierLines(plan: PaidPlan, facts: PlanFacts, feature?: PlansFeature): string[] {
+/** What a plan adds, line by line. `agent` (2.8, the director's F8): the server's switch says the agent is on, so Pro
+ *  names it first, in the words of the app's Pro tab and the gallery (Ultra's «Everything in Pro, plus» covers it). */
+export function tierLines(plan: PaidPlan, facts: PlanFacts, feature?: PlansFeature, agent = false): string[] {
   if (plan === "byok") return [t("tierByok1"), t("tierByok2")]
-  if (plan === "pro") return [t("tierPro1", String(facts.proWeekly)), t("tierPro2"), t("tierPro3", String(facts.watch.pro))]
+  if (plan === "pro") return [...(agent ? [t("gAgentTitle")] : []), t("tierPro1", String(facts.proWeekly)), t("tierPro2"), t("tierPro3", String(facts.watch.pro))]
   const listen = t("tierUltra1", String(Math.round(facts.speakWeeklySeconds / 60)))
   const similar = t("tierUltra2", String(facts.similarWeekly))
   const lines = [t("tierUltra0"), listen, similar, t("tierUltra3", String(facts.watch.ultra))]
@@ -87,6 +91,7 @@ export function PlansSheet({ status, focus, feature, lead, onChoose, onClose }: 
   const [ownOpen, setOwnOpen] = useState(focus === "byok")
   const shown = plansShown(currentPlan, ownOpen)
   const facts = status?.plans ?? DEFAULT_PLAN_FACTS
+  const agent = agentSold(useAgentSwitch(status))
   // The best yearly saving on offer, for the switch (the app's own figure when it shared one).
   const best = Math.max(0, ...shown.map((plan) => Number(prices[`${productOf(plan, "yearly")}#percent`]) || yearlySaving(prices[productOf(plan, "monthly")], prices[productOf(plan, "yearly")]) || 0))
 
@@ -142,7 +147,7 @@ export function PlansSheet({ status, focus, feature, lead, onChoose, onClose }: 
               {saved && <p class="cf-plan-saved">{t("plansSaveMoney", saved)}</p>}
               {facts && (
                 <ul class="cf-plan-lines">
-                  {tierLines(plan, facts, feature).map((line, i) => <li key={i} class={plan === "ultra" && i === 0 ? "lead" : ""}>{line}</li>)}
+                  {tierLines(plan, facts, feature, agent).map((line, i) => <li key={i} class={plan === "ultra" && i === 0 ? "lead" : ""}>{line}</li>)}
                 </ul>
               )}
               {current ? (
