@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from "preact/hooks"
 import { t } from "../../shared/i18n"
 import { productOf, startPeriod, type PaidPlan, type Period } from "../../shared/plan"
 import type { StatusInfo } from "../../shared/types"
+import { agentSold } from "../../shared/agentSwitch"
+import { useAgentSwitch } from "../agentSwitch"
 import { currencyCode, tierLines, yearlySaving } from "../Plans"
 import * as Icon from "../icons"
 import { lastPrices } from "../store"
@@ -86,6 +88,8 @@ export function PlanOffer({ place, status, title, body, lines, plans = ["pro", "
 }): VNode {
   const prices = usePrices(status)
   const facts = status?.plans
+  // Pro's agent line (F8) while the server has the agent on; not in the agent's own message, whose title says it already.
+  const agent = agentSold(useAgentSwitch(status)) && place !== "agent"
   const [plan, setPlan] = useState<OfferChoice["plan"]>(focus && plans.includes(focus) ? focus : plans[0])
   // Monthly first (DEFAULT_PERIOD); a subscriber's own period when they're changing plan.
   const [period, setPeriod] = useState<Period>(startPeriod(status?.store?.active ? status.store.productId : null))
@@ -159,7 +163,7 @@ export function PlanOffer({ place, status, title, body, lines, plans = ["pro", "
             </div>
           )}
           {perMonth && <div class="cf-plan-year"><span>{t("plansPerMonthYearly", perMonth)}</span>{twelve && <s aria-hidden="true">{twelve}</s>}</div>}
-          {facts && <ul class="cf-plan-lines">{tierLines(plan, facts).map((line, i) => <li key={i}>{line}</li>)}</ul>}
+          {facts && <ul class="cf-plan-lines">{tierLines(plan, facts, undefined, agent).map((line, i) => <li key={i}>{line}</li>)}</ul>}
           {price && currencyCode(prices) && <p class="cf-hint cf-plans-currency">{t("plansCurrency", currencyCode(prices)!)}</p>}
         </div>
       )}
