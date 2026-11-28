@@ -1124,7 +1124,8 @@ async function serviceRowsOn(state: AgentState, io: RunnerIO, map: PageMap): Pro
  *  no match names them). */
 export function venueForService(state: AgentState, map: PageMap, item: MapItem): string | null {
   const terms = serviceTerms(state)
-  if (!terms.length) return null
+  // (A place the person chose — on the plan's card or in an answer — or the request named is theirs: never sent back.)
+  if (!terms.length || state.plan?.booking?.venue) return null
   const list = venuesOn(map)
   if (list.length < 3) return null
   const cards = cardsOf(map)

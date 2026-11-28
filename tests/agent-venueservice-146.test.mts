@@ -81,3 +81,10 @@ test("28c: the person said no to another service — the line names the list's v
   const st = await answer(s, io, "no")
   assert.ok(st.log.some((l) => /leave this place — the list's places whose lines name it: «Joe's Barbers», «Cut & Go»/.test(l.result ?? "")), st.log.map((l) => l.result).join(" | "))
 })
+
+test("28: a place the person chose or the request named is never sent back", () => {
+  const s = planned("en")
+  s.plan!.booking!.venue = "Nova Salon"
+  const m = list("en")
+  assert.equal(venueForService(s, m, item(m, "v0")), null)
+})
