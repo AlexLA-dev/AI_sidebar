@@ -263,6 +263,12 @@ function pricedSet(map: PageMap, item: MapItem): boolean {
   return map.items.some((i) => i.id !== item.id && i.role === item.role && group(i) && priced(i.label) && wordKind(i.label)?.kind !== "pay")
 }
 
+/** A link's href is a page of this site (the map writes it as its path: «/…» or «?…»; another site's as «host/…»). */
+function ownHref(item: MapItem): boolean {
+  const href = (item.href ?? "").trim()
+  return (href.startsWith("/") && !href.startsWith("//")) || href.startsWith("?")
+}
+
 function pressClass(map: PageMap, item: MapItem, host: string, booking = false): StepVerdict {
   // A listing's card (a long link to a place, with its address) carries the place's promo and ratings text («6% discount:
   // bring 1 friend, pay less», «614 reviews»): those words don't make opening the place a payment, a review or a post
@@ -291,7 +297,10 @@ function pressClass(map: PageMap, item: MapItem, host: string, booking = false):
     // A lone priced control, any pay word, a cart word, a payment page or no booking plan: the person's, as before.
     if (booking && !map.pay && hit?.kind !== "pay") {
       if (item.role === "button" && hit?.kind === "submit" && BOOK_ENTRY.test(hit.word) && !CART.test(hit.word)) return verdict("confirm", "submit")
-      if ((!hit || hit.kind === "nav" || hit.kind === "weak") && pricedSet(map, item)) return verdict("confirm", "priced_choice")
+      // Decision 23 (round 146, the director's, within 16's limits): a link to the site's own page, one of a priced set,
+      // is going there — a GET to the site's own page can't pay. Another site's href, a «javascript:» or wordless
+      // anchor, a lone priced link, a pay or cart word, a payment page or no booking plan: as before.
+      if ((!hit || hit.kind === "nav" || hit.kind === "weak") && pricedSet(map, item)) return item.role === "link" && ownHref(item) ? verdict("free", "nav") : verdict("confirm", "priced_choice")
     }
     return verdict("self", "pay")
   }
