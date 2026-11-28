@@ -20,7 +20,7 @@ import { hostOf, sameSite, siteOfHost, type SitePolicy } from "./sites.ts"
 import { pageSubject, subjectLine, titleName } from "./subject.ts"
 import { cardsOf, onVenue, rankVenues, termFits, venueNote, venueOf, venuesOn, type Venue } from "./venues.ts"
 import { addDays, freeLineIn, honestChoices, looksLikeSlot, nearerTimes, pageChoices, readRules, rulesLine, shiftZone, timesIn } from "./rules.ts"
-import { setDates, type DatesIO, type DatesResult } from "./setdates.ts"
+import { FULL as FULL_DAY, setDates, type DatesIO, type DatesResult } from "./setdates.ts"
 import { addressPage, addressWithDates } from "./addrdates.ts"
 import { codesIn, codesOf, deviceRegion, dialControl, dialNames, fixedPrefix, internationalDigits, nationalPart, type DialChoice } from "./phone.ts"
 import { pageKind } from "./events.ts"
@@ -184,6 +184,8 @@ export interface AgentState {
   limitAt?: number
   // Decision 25: the device set the dates again once after a mismatch (at set_dates or before the booking's press).
   datesRepaired?: boolean
+  // Decision 27: the device pressed the window's offered days itself and none showed a free time.
+  walkedEmpty?: boolean
   // Decision 26: sites whose address didn't take the dates (the page's controls showed others): controls only there.
   addressOff?: string[]
   // The outline's parts the model opened on this page (read_page with an outline): they stay open (round 139).
@@ -677,6 +679,13 @@ async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict:
     state.log[state.log.length - 1].result = "nothing changed: the page may have tried to open a new tab, which the browser blocks for the agent's tap — the person taps it themselves"
     state.status = "self"
     state.pending = { call, verdict: { cls: "self", reason: "new_tab" }, target }
+  }
+  // Decision 27 (round 146): a day pressed inside the request's window shows no free time: the device presses the next
+  // offered days in the window itself (up to four), and says the first that shows times and which were empty; none, the
+  // page's nearest day beyond the window — the true question then passes.
+  if (!idle && result.ok && call.tool === "click" && pressed && state.plan?.booking && !result.opened) {
+    const walked = await walkEmptyDays(state, io, pressed)
+    if (walked) state.log[state.log.length - 1].result += `; ${walked}`
   }
   // The booking's last press went: what it booked is the days the page showed then (the «done» may leave them out).
   if (verdict.cls === "confirm" && verdict.reason === "submit" && result.ok && state.daysAtPress) state.bookedDays = state.daysAtPress
@@ -1540,6 +1549,49 @@ function windowOfPlan(state: AgentState): { first: string; last: string } | null
   const b = state.plan?.booking
   return b && b.dayLast && b.dayLast > b.date && !DAY_KINDS.has(b.kind) ? { first: b.date, last: b.dayLast } : null
 }
+/** The free times a page shows inside the booking's hours (slots not greyed). */
+function freeTimesShown(map: PageMap, from: string, until: string): string[] {
+  return [...new Set(map.items.filter((i) => looksLikeSlot(i.label) && !greyedItem(i)).flatMap((i) => timesIn(i.label)))].filter((t) => t >= from && t <= until).sort()
+}
+
+const WALK_DAYS = 4
+/** Decision 27: the walk over the window's empty days after a day press, or null when it didn't apply. */
+async function walkEmptyDays(state: AgentState, io: RunnerIO, pressed: string): Promise<string | null> {
+  const b = state.plan!.booking!
+  const win = windowOfPlan(state)
+  const day = win ? dayOf(pressed, win.first) : null
+  if (!win || !day || day < win.first || day > win.last || state.walkedEmpty) return null
+  let map = await io.map({}).catch(() => null)
+  if (!map || freeTimesShown(map, b.from, b.until).length) return null
+  // (Only a page that answers a day with its times: one that shows no time controls at all yet isn't «empty».)
+  if (!map.items.some((i) => looksLikeSlot(i.label)) && !FULL_DAY.test(map.text)) return null
+  const empty = [day]
+  const ctx = (m: PageMap) => ({ map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(m.url)), policy: io.policy, booking: bookingPlan(state) })
+  for (let n = 0; n < WALK_DAYS; n++) {
+    const next = offeredDays(map, win.first).find((o) => o.date > empty[empty.length - 1] && o.date <= win.last)
+    if (!next) break
+    const c: ToolCall = { tool: "click", id: next.item.id, why: "", expect: { label: next.item.label, role: next.item.role } }
+    if (classify(c, ctx(map)).cls !== "free") break
+    const r = await io.act(c).catch(() => null)
+    if (!r?.ok) break
+    if (r.navigated) await io.waitPage().catch(() => {})
+    const now = await io.map({}).catch(() => null)
+    if (!now) break
+    map = now
+    const times = freeTimesShown(now, b.from, b.until)
+    if (times.length) {
+      state.lastDate = next.item.label
+      state.lastDateId = next.item.id
+      state.sawDate = true
+      return `${empty.map(dayWords).join(", ")} ${empty.length > 1 ? "show" : "shows"} no free time in the asked hours, so the device pressed the next days in the window itself: ${dayWords(next.date)} shows ${times.slice(0, 6).join(", ")} — it's the chosen day now`
+    }
+    empty.push(next.date)
+  }
+  state.walkedEmpty = true
+  const beyond = offeredDays(map, win.first).find((o) => o.date > win.last)
+  return `${empty.map(dayWords).join(", ")} show no free time in the asked hours (the device pressed them itself)${beyond ? `; the page's nearest day beyond the request's window is «${beyond.item.label}» (${dayWords(beyond.date)})` : ""}: ask the person (ask_user) with the page's real nearest options`
+}
+
 /** The days the page's day controls offer (not greyed), with their dates, earliest first. */
 export function offeredDays(map: PageMap, near: string): Array<{ date: string; item: MapItem }> {
   const out: Array<{ date: string; item: MapItem }> = []
@@ -2273,7 +2325,8 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     const winNow = call.tool === "ask_user" && !details && state.plan?.approved && !state.windowAsked ? windowOfPlan(state) : null
     const offeredNow = winNow ? offeredDays(map, winNow.first) : []
     const askDays = winNow ? daysInText(`${call.question ?? ""} ${(call.choices ?? []).join(" ")}`, winNow.first) : []
-    const windowTrue = !!winNow && state.sawDate === true && !offeredNow.some((o) => o.date >= winNow.first && o.date <= winNow.last) && offeredNow.some((o) => o.date > winNow.last && askDays.includes(o.date))
+    // (Decision 27: the device walked the window's days and none showed a free time: the question is a true one too.)
+    const windowTrue = !!winNow && ((state.sawDate === true && !offeredNow.some((o) => o.date >= winNow.first && o.date <= winNow.last) && offeredNow.some((o) => o.date > winNow.last && askDays.includes(o.date))) || state.walkedEmpty === true)
     if (windowTrue) state.windowAsked = true
     const greyDay = !windowTrue && call.tool === "ask_user" && !details && state.plan?.approved && state.plan.booking?.date && !state.sawDate && !state.pressedTarget
       ? dayItems(map, state.plan.booking.date).find(greyedItem)

@@ -60,7 +60,7 @@ const NEXT = /(next month|next|›|»|→|>|следующ|далее|насту
 // A control that opens the dates: its words name the dates or the check-in.
 const OPENS = /(date|dates|check-?in|check-?out|arrival|when|calendar|fecha|llegada|entrada|date d|arrivée|datum|anreise|data|arrivo|chegada|дата|даты|заезд|когда|календар|tarih|giriş|日付|チェックイン|日程|날짜|체크인|日期|入住|التاريخ|الوصول|ngày|nhận phòng)/iu
 // A page saying the day is full or has nothing free, in the panel's languages.
-const FULL = /(fully booked|sold out|no availability|not available|no (free |available )?(times|slots|tables|rooms)|agotad|completo|no disponible|complet|indisponible|ausgebucht|nicht verfügbar|esaurit|non disponibil|esgotad|indisponível|нет мест|занято|нет свободн|нет доступн|dolu|müsait değil|満席|空きなし|予約不可|마감|예약 불가|만실|已满|无空|已售罄|額滿|محجوز|لا يوجد|hết chỗ|kín chỗ)/iu
+export const FULL = /(fully booked|sold out|no availability|not available|no (free |available )?(times|slots|tables|rooms)|agotad|completo|no disponible|complet|indisponible|ausgebucht|nicht verfügbar|esaurit|non disponibil|esgotad|indisponível|нет мест|занято|нет свободн|нет доступн|dolu|müsait değil|満席|空きなし|予約不可|마감|예약 불가|만실|已满|无空|已售罄|額滿|محجوز|لا يوجد|hết chỗ|kín chỗ)/iu
 
 const CHOICE_ROLES = new Set(["button", "option", "link", "radio", "checkbox", "tab", "other"])
 const greyed = (i: MapItem) => !!i.state?.some((s) => s === "unavailable" || s === "disabled")
