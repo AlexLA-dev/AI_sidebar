@@ -150,3 +150,18 @@ test("25: a page that never takes them — no press, the model hears both sets o
   assert.ok(!d.acted.some((c) => c.id === "4"), "never pressed")
   assert.equal(st.status, "asked")
 })
+
+import { setDates } from "../src/shared/agent/setdates.ts"
+
+test("25: a page that keeps its old days until its own apply — the typed field isn't «shown» while its date field shows others", async () => {
+  let typed = "2026-12-01"
+  let applied = "2026-12-01"
+  const page = () => map("https://tables.example/book", [{ label: "Date", type: "date", value: typed }, { label: "Your date", value: applied }, { role: "button", label: "Apply" }, { role: "button", label: "19:00" }])
+  const r = await setDates({ date: "2026-12-04", from: "17:00", until: "21:00", byDays: false }, {
+    map: async () => page(),
+    press: async (i) => { if (i.label === "Apply") applied = typed; return "done" },
+    type: async (_i, t) => { typed = t; return "done" },
+    stopped: async () => false
+  })
+  assert.equal(applied, "2026-12-04", r.line)
+})
