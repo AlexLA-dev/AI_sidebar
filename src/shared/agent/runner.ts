@@ -186,6 +186,9 @@ export interface AgentState {
   datesRepaired?: boolean
   // Decision 27: the device pressed the window's offered days itself and none showed a free time.
   walkedEmpty?: boolean
+  // Decision 28: the last list's venues whose lines name the plan's service, and the lists already sent back once.
+  serviceVenues?: string[]
+  serviceVenueNudged?: string[]
   // Decision 26: sites whose address didn't take the dates (the page's controls showed others): controls only there.
   addressOff?: string[]
   // The outline's parts the model opened on this page (read_page with an outline): they stay open (round 139).
@@ -1106,11 +1109,36 @@ async function serviceRowsOn(state: AgentState, io: RunnerIO, map: PageMap): Pro
       ? `the device looked through the whole page for «${terms[0]}»: ${rows.map((x) => `«${x.text.slice(0, 90)}» — its button #${x.id}`).join("; ")}. Press the one that fits (its own button) to go on; no need to read the page again`
       : `the device looked through the whole page for «${terms.slice(0, 3).join("», «")}»: no row names it.${near.length ? ` Its nearest rows: ${near.map((x) => `«${x.text.slice(0, 80)}»`).join("; ")}.` : found.groups.length ? ` The page's groups: ${found.groups.slice(0, 10).map((g) => `«${g.slice(0, 40)}»`).join(", ")}.` : ""} Don't choose another service yourself: ask the person now (ask_user) whether one of ${near.length ? "those rows" : "the page's services"} will do — those as the choices, and «none of these» in their language`
     if (!rows.length) state.serviceNone = { near: near.map((x) => x.text.slice(0, 80)) }
-    state.serviceRows = { page, items, line, service: true }
+    // (Decision 28c: the list's other venues whose lines name the service, after one question at most.)
+    const others = rows.length ? [] : (state.serviceVenues ?? []).filter((n) => !termFits(map.title ?? "", n))
+    state.serviceRows = { page, items, line: others.length ? `${line}. If the person has none of these, leave this place: the list's other places whose lines name «${terms[0]}» — ${others.slice(0, 4).map((n) => `«${n}»`).join(", ")}` : line, service: true }
     if (!state.refused) state.refused = line
     else state.noteNext = line
   }
   for (const it of state.serviceRows.items) if (!map.items.some((i) => i.id === it.id)) map.items.push(it)
+}
+
+/** Decision 28: why this venue isn't opened from this list yet, or null — (a) no line names the service and the list has
+ *  its own search or filter field: the service's name goes into it first; (b) other venues' lines name it and this one's
+ *  doesn't: one of those first. Once a page; the list's fitting venues are remembered (the line after a venue's page has
+ *  no match names them). */
+export function venueForService(state: AgentState, map: PageMap, item: MapItem): string | null {
+  const terms = serviceTerms(state)
+  if (!terms.length) return null
+  const list = venuesOn(map)
+  if (list.length < 3) return null
+  const cards = cardsOf(map)
+  const line = (v: Venue) => cards.get(v.url) ?? v.name
+  const fits = list.filter((v) => terms.some((t) => termFits(line(v), t)))
+  state.serviceVenues = fits.map((v) => v.name.slice(0, 60)).slice(0, 5)
+  const opened = list.find((v) => venueOf(item, map.url)?.url === v.url)
+  if (!opened || (state.serviceVenueNudged ?? []).includes(map.url)) return null
+  if (fits.some((v) => v.url === opened.url)) return null
+  state.serviceVenueNudged = [...(state.serviceVenueNudged ?? []), map.url].slice(-8)
+  if (fits.length) return `«${opened.name.slice(0, 60)}»'s line on this list doesn't name «${terms[0]}»; these do: ${fits.slice(0, 4).map((v) => `«${v.name.slice(0, 60)}»`).join(", ")} — open one of those first`
+  const box = map.items.find((i) => (i.role === "textbox" || i.role === "combobox") && !i.lock && (i.type === "search" || SEARCH_BOX.test(i.label)))
+  if (box) return `no place's line on this list names «${terms[0]}»: type «${terms[0]}» into the list's own search or filter #${box.id} "${box.label.slice(0, 60)}" first and search, then choose from what it shows`
+  return null
 }
 
 /** Decision 21 (round 145, the director's, after M1 15/24 against M0 11/24): the device's day refusals — a question
@@ -2523,6 +2551,16 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       state.refused = unsearched
       continue
     }
+    // Decision 28 (round 146): a venue opened from a list when the plan names a service — the list's own search or filter
+    // takes the service's name first when none of its lines names it; a venue whose line names the service goes before
+    // one whose line doesn't. Once a page each, a refusal naming what to do; the list's fitting venues are kept for (c).
+    const venueWhy = seenItem && (call.tool === "click" || call.tool === "go") && call.id !== NEW_TAB_ID ? venueForService(state, map, seenItem) : null
+    if (venueWhy) {
+      rule(state, "service_venue")
+      state.log.push({ call, target: target ?? undefined, result: `refused: ${venueWhy}` })
+      state.refused = venueWhy
+      continue
+    }
     // A place that doesn't fit the request or the rules (a French restaurant for «Italian») isn't opened.
     // Dates (124, the owner on a salon booking site: 11 steps re-pressing «Sat, Dec 26» that the page showed greyed): a day or a
     // slot the page shows as unavailable is never pressed (when the whole strip is greyed, one may be tapped once to
@@ -3420,7 +3458,8 @@ export async function answer(state: AgentState, io: RunnerIO, a: Answer, chosen?
   } else {
     // (19g: no to another service's row — the question with the page's nearest rows, or the task's honest end.)
     const otherNo = verdict.reason === "service_other" && pending.serviceOther
-    state.log.push({ call, target: target ?? undefined, result: otherNo ? `the person said no to «${pending.serviceOther!.row.slice(0, 60)}» instead of «${pending.serviceOther!.asked.slice(0, 40)}»: book no other service; ask them which one will do (ask_user, the page's nearest rows and «none of these»), or end with what you found` : "the person said no" })
+    const elsewhere = otherNo ? (state.serviceVenues ?? []).slice(0, 4) : []
+    state.log.push({ call, target: target ?? undefined, result: otherNo ? `the person said no to «${pending.serviceOther!.row.slice(0, 60)}» instead of «${pending.serviceOther!.asked.slice(0, 40)}»: book no other service; ${elsewhere.length ? `leave this place — the list's places whose lines name it: ${elsewhere.map((n) => `«${n}»`).join(", ")} (open one of those)` : "ask them which one will do (ask_user, the page's nearest rows and «none of these»), or end with what you found"}` : "the person said no" })
     if (otherNo) state.serviceNone = { near: state.serviceNone?.near ?? [], asked: false }
     state.lines.push(line(call, verdict, target, false))
   }
