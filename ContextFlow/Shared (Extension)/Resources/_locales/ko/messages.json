@@ -3833,6 +3833,33 @@
  "agentRecapTerms": {
   "message": "페이지의 취소 조건: {0}"
  },
+ "agentRecapPriceTotal": {
+  "message": "전체 숙박 또는 주문 요금(페이지 표시 그대로): {0}"
+ },
+ "agentRecapPriceEach": {
+  "message": "요금: {0}"
+ },
+ "agentRecapPriceWorked": {
+  "message": "요금: {0} × {1} = {2} — ContextFlow가 계산한 값으로, 페이지의 합계가 아닙니다"
+ },
+ "agentRecapPriceUnknown": {
+  "message": "요금: {0}(무엇 기준인지 페이지에 없습니다)"
+ },
+ "agentBasisNight": {
+  "message": "1박당"
+ },
+ "agentBasisPerson": {
+  "message": "1인당"
+ },
+ "agentBasisUnit": {
+  "message": "개당"
+ },
+ "agentTaxIn": {
+  "message": "세금 포함"
+ },
+ "agentTaxOut": {
+  "message": "세금 별도"
+ },
  "tip_4cf1b54b00": {
   "message": "팁"
  },

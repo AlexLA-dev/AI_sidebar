@@ -3833,6 +3833,33 @@
  "agentRecapTerms": {
   "message": "Sayfaya göre iptal: {0}"
  },
+ "agentRecapPriceTotal": {
+  "message": "Tüm konaklama veya sipariş için fiyat, sayfada gösterildiği gibi: {0}"
+ },
+ "agentRecapPriceEach": {
+  "message": "Fiyat: {0}"
+ },
+ "agentRecapPriceWorked": {
+  "message": "Fiyat: {0} × {1} = {2}; ContextFlow hesapladı, sayfanın toplamı değil"
+ },
+ "agentRecapPriceUnknown": {
+  "message": "Fiyat: {0} (sayfa neyin fiyatı olduğunu yazmıyor)"
+ },
+ "agentBasisNight": {
+  "message": "gecelik"
+ },
+ "agentBasisPerson": {
+  "message": "kişi başı"
+ },
+ "agentBasisUnit": {
+  "message": "adet başı"
+ },
+ "agentTaxIn": {
+  "message": "vergiler dahil"
+ },
+ "agentTaxOut": {
+  "message": "vergiler hariç"
+ },
  "tip_4cf1b54b00": {
   "message": "İpuçları"
  },

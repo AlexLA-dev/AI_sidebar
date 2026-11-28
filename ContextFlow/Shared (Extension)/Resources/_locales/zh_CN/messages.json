@@ -3833,6 +3833,33 @@
  "agentRecapTerms": {
   "message": "页面上的取消条款：{0}"
  },
+ "agentRecapPriceTotal": {
+  "message": "整个住宿或订单的价格（按页面显示）：{0}"
+ },
+ "agentRecapPriceEach": {
+  "message": "价格：{0}"
+ },
+ "agentRecapPriceWorked": {
+  "message": "价格：{0} × {1} = {2}（由 ContextFlow 计算，不是页面的总价）"
+ },
+ "agentRecapPriceUnknown": {
+  "message": "价格：{0}（页面未说明按什么计）"
+ },
+ "agentBasisNight": {
+  "message": "每晚"
+ },
+ "agentBasisPerson": {
+  "message": "每人"
+ },
+ "agentBasisUnit": {
+  "message": "每件"
+ },
+ "agentTaxIn": {
+  "message": "含税"
+ },
+ "agentTaxOut": {
+  "message": "不含税"
+ },
  "tip_4cf1b54b00": {
   "message": "技巧"
  },

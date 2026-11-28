@@ -3833,6 +3833,33 @@
  "agentRecapTerms": {
   "message": "الإلغاء كما تقول الصفحة: {0}"
  },
+ "agentRecapPriceTotal": {
+  "message": "السعر للإقامة أو الطلب كاملًا كما تعرضه الصفحة: {0}"
+ },
+ "agentRecapPriceEach": {
+  "message": "السعر: {0}"
+ },
+ "agentRecapPriceWorked": {
+  "message": "السعر: {0} × {1} = {2} — حسبه ContextFlow، وليس إجمالي الصفحة"
+ },
+ "agentRecapPriceUnknown": {
+  "message": "السعر: {0} (لا تذكر الصفحة على أي أساس)"
+ },
+ "agentBasisNight": {
+  "message": "لليلة"
+ },
+ "agentBasisPerson": {
+  "message": "للشخص"
+ },
+ "agentBasisUnit": {
+  "message": "للقطعة"
+ },
+ "agentTaxIn": {
+  "message": "شامل الضرائب"
+ },
+ "agentTaxOut": {
+  "message": "غير شامل الضرائب"
+ },
  "tip_4cf1b54b00": {
   "message": "تلميحات"
  },

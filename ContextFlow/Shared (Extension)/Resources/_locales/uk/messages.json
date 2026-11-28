@@ -3833,6 +3833,33 @@
  "agentRecapTerms": {
   "message": "Скасування, як пише сторінка: {0}"
  },
+ "agentRecapPriceTotal": {
+  "message": "Ціна за весь термін або замовлення, як на сторінці: {0}"
+ },
+ "agentRecapPriceEach": {
+  "message": "Ціна: {0}"
+ },
+ "agentRecapPriceWorked": {
+  "message": "Ціна: {0} × {1} = {2} — пораховано ContextFlow, це не підсумок сторінки"
+ },
+ "agentRecapPriceUnknown": {
+  "message": "Ціна: {0} (сторінка не пише, за що)"
+ },
+ "agentBasisNight": {
+  "message": "за ніч"
+ },
+ "agentBasisPerson": {
+  "message": "з людини"
+ },
+ "agentBasisUnit": {
+  "message": "за штуку"
+ },
+ "agentTaxIn": {
+  "message": "з податками"
+ },
+ "agentTaxOut": {
+  "message": "без податків"
+ },
  "tip_4cf1b54b00": {
   "message": "Поради"
  },

@@ -3833,6 +3833,33 @@
  "agentRecapTerms": {
   "message": "Annulation, selon la page : {0}"
  },
+ "agentRecapPriceTotal": {
+  "message": "Prix pour tout le séjour ou la commande, tel que la page l'affiche : {0}"
+ },
+ "agentRecapPriceEach": {
+  "message": "Prix : {0}"
+ },
+ "agentRecapPriceWorked": {
+  "message": "Prix : {0} × {1} = {2} — calculé par ContextFlow, ce n'est pas le total de la page"
+ },
+ "agentRecapPriceUnknown": {
+  "message": "Prix : {0} (la page ne dit pas pour quoi)"
+ },
+ "agentBasisNight": {
+  "message": "par nuit"
+ },
+ "agentBasisPerson": {
+  "message": "par personne"
+ },
+ "agentBasisUnit": {
+  "message": "l'unité"
+ },
+ "agentTaxIn": {
+  "message": "taxes incluses"
+ },
+ "agentTaxOut": {
+  "message": "taxes non comprises"
+ },
  "tip_4cf1b54b00": {
   "message": "Astuces"
  },

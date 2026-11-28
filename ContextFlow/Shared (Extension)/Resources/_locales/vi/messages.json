@@ -3833,6 +3833,33 @@
  "agentRecapTerms": {
   "message": "Hủy, theo trang: {0}"
  },
+ "agentRecapPriceTotal": {
+  "message": "Giá cho cả kỳ lưu trú hoặc đơn hàng, như trang hiển thị: {0}"
+ },
+ "agentRecapPriceEach": {
+  "message": "Giá: {0}"
+ },
+ "agentRecapPriceWorked": {
+  "message": "Giá: {0} × {1} = {2} — do ContextFlow tính, không phải tổng của trang"
+ },
+ "agentRecapPriceUnknown": {
+  "message": "Giá: {0} (trang không ghi tính theo gì)"
+ },
+ "agentBasisNight": {
+  "message": "mỗi đêm"
+ },
+ "agentBasisPerson": {
+  "message": "mỗi người"
+ },
+ "agentBasisUnit": {
+  "message": "mỗi cái"
+ },
+ "agentTaxIn": {
+  "message": "đã gồm thuế"
+ },
+ "agentTaxOut": {
+  "message": "chưa gồm thuế"
+ },
  "tip_4cf1b54b00": {
   "message": "Mẹo"
  },
