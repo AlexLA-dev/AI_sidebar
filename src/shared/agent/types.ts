@@ -179,6 +179,8 @@ export interface StepResult {
   changed?: boolean
   // extract: the page's text (or the elements' values) for the model to answer from.
   data?: string
+  // rowtext with no row read (decision 35): the words just before the control.
+  near?: string
   // What the step changed, to put back with «Отменить» (a field's or a checkbox's earlier value).
   undo?: { id: string; kind: "value" | "checked" | "select"; before: string | boolean }
   // The tap's page asked to open this address in a new tab (its window.open, caught during the tap: 128).

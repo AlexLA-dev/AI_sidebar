@@ -440,7 +440,8 @@ async function actOnly(call: ToolCall, doc: Document): Promise<StepResult> {
       return r
     }
     case "rowtext": {
-      return { ok: !!el, note: el ? "row" : "gone", data: el ? rowOfControl(el) : "" }
+      const row = el ? rowOfControl(el) : ""
+      return { ok: !!el, note: el ? (row ? "row" : "row unread") : "gone", data: row, ...(el && !row ? { near: wordsBefore(el) } : {}) }
     }
     case "rows": {
       const found = rowsOn(doc, call.words ?? [])
@@ -570,7 +571,12 @@ export function rowsOn(doc: Document, terms: string[]): { rows: Array<{ text: st
         }
       }
       if (!control) continue
-      const text = textOf(box ?? hit).slice(0, 160)
+      // (Decision 35 (b, d): the row is the control's own, read as one row; the service's words must be in it — a group's
+      // heading, the venue's name or the page's title around it never make it fit.)
+      const own = rowOfControl(control)
+      if (!own || !words.some((w) => termFits(own, w))) continue
+      const text = own
+      void box
       if (seenText.has(text)) continue
       seenText.add(text)
       const role = roleOf(control)
@@ -642,18 +648,72 @@ export function closedGroups(doc: Document): Array<{ id: string; name: string }>
   return out
 }
 
-/** A control's row: up from it to the widest box that's still one row (its text short, a few controls in it). */
-export function rowOfControl(control: Element): string {
-  const textOf = (el: Element) => ((el as HTMLElement).innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim()
-  let row = textOf(control)
-  for (let up = control.parentElement, n = 0; up && n < 6; up = up.parentElement, n++) {
-    const text = textOf(up)
-    if (text.length > 400) break
-    const inside = Array.from(up.querySelectorAll(ROW_CONTROL)).filter(pressable)
-    if (inside.length > 4) break
-    row = text
+// (Decision 35: a price or a duration, each counted — a block with two of either holds two rows.)
+const PRICE_IN = /[€£$₽¥₩₺₴]\s?\d|\d\s?[€£$₽¥₩₺₴]|(?<![\p{L}])(?:EUR|RUB|USD|GBP|TRY|AED|JPY|KRW|UAH|руб)(?![\p{L}])/giu
+const DURATION_IN = /\d\s?(?:min|мин|хв|分|분|dk|phút|دقيقة)(?![\p{L}])/giu
+const HEADING = "h1, h2, h3, h4, h5, h6, [role=heading], legend"
+const rowTextOf = (el: Element) => ((el as HTMLElement).innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim()
+const fold = (s: string) => s.toLocaleLowerCase()
+
+/** Another pressable control of the pressed one's kind in this box: the same words on it («Choose» twice). */
+function sameKindIn(box: Element, control: Element): boolean {
+  const label = fold(rowTextOf(control))
+  return Array.from(box.querySelectorAll(ROW_CONTROL)).some((c) => c !== control && !c.contains(control) && !control.contains(c) && pressable(c) && fold(rowTextOf(c)) === label)
+}
+
+/** A heading in the box that isn't the row's own title: one whose block on the way to the control holds words of its
+ *  own (a group's heading over its rows, the page's or the venue's name over the list). */
+function groupHeadingIn(box: Element, control: Element): boolean {
+  const label = rowTextOf(control)
+  for (const h of Array.from(box.querySelectorAll(HEADING))) {
+    if (h.contains(control)) continue
+    const parent = h.parentElement
+    if (!parent || !parent.contains(control)) return true
+    let path: Element = control
+    while (path.parentElement && path.parentElement !== parent) path = path.parentElement
+    if (rowTextOf(path).replace(label, "").replace(/[\s·•|,.:;-]+/g, "").length > 0) return true
   }
-  return row.slice(0, 160)
+  return false
+}
+
+/** Decision 35: a control's row — the widest block around it that still holds no other control of its kind, at most one
+ *  price and one duration, and no group's heading; its words only. "" when no such block exists (the control's own words
+ *  when they are a row's: a price or a duration in them). */
+export function rowOfControl(control: Element): string {
+  let row: Element | null = null
+  const body = control.ownerDocument.body
+  for (let up = control.parentElement, n = 0; up && up !== body && n < 6; up = up.parentElement, n++) {
+    const text = rowTextOf(up)
+    if (text.length > 400) break
+    if (sameKindIn(up, control)) break
+    if ((text.match(PRICE_IN) ?? []).length > 1 || (text.match(DURATION_IN) ?? []).length > 1) break
+    if (groupHeadingIn(up, control)) break
+    row = up
+  }
+  if (row) return rowTextOf(row).slice(0, 160)
+  const own = rowTextOf(control)
+  return SERVICE_ROW.test(own) ? own.slice(0, 160) : ""
+}
+
+/** The words just before a control whose row can't be read — back to the previous control of its kind (decision 35 (c):
+ *  the card shows them as the nearest words, never as a row). */
+export function wordsBefore(control: Element): string {
+  let box: Element | null = control.parentElement
+  for (let n = 0; box && box !== control.ownerDocument.body && n < 4 && rowTextOf(box) === rowTextOf(control); n++) box = box.parentElement
+  if (!box) return ""
+  const label = fold(rowTextOf(control))
+  let words = ""
+  const walker = control.ownerDocument.createTreeWalker(box, 4 /* NodeFilter.SHOW_TEXT */)
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    if (control.contains(t)) break
+    const owner = t.parentElement?.closest(ROW_CONTROL)
+    if (owner && owner !== control && pressable(owner) && fold(rowTextOf(owner)) === label) {
+      words = ""
+      continue
+    }
+    words += ` ${t.textContent ?? ""}`
+  }
+  return words.replace(/\s+/g, " ").trim().slice(-80)
 }
 
 // (A row of a venue's service list: a duration or a price in it.)

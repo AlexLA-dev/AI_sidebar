@@ -3197,6 +3197,9 @@
  "agentStepServiceOther": {
   "message": "لا تحتوي الصفحة على «{0}». هل تختار «{1}» بدلًا منها؟"
  },
+ "agentStepServiceUnread": {
+  "message": "لا أستطيع معرفة الخدمة التي يختارها هذا الزر (الكلمات بجانبه: «{1}»). هل أختاره على أنه «{0}»؟"
+ },
  "agentRecapService": {
   "message": "الخدمة: {0}"
  },

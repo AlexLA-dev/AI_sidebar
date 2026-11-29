@@ -102,7 +102,7 @@ export interface AgentState {
   status: AgentStatus
   log: LogEntry[]
   lines: AgentLine[]
-  pending?: { call: ToolCall; verdict: StepVerdict; target: string | null; offRequest?: string; fill?: FillLine[]; price?: string; recap?: Recap; serviceOther?: { asked: string; row: string } }
+  pending?: { call: ToolCall; verdict: StepVerdict; target: string | null; offRequest?: string; fill?: FillLine[]; price?: string; recap?: Recap; serviceOther?: { asked: string; row: string; id?: string; unread?: boolean } }
   // The plan card (status "plan"), then the approved plan the steps go by (2.7.1, the owner's autonomy note).
   plan?: TaskPlan
   summary?: string
@@ -240,11 +240,13 @@ export interface AgentState {
   dayNoted?: string[]
   // Decision 19: the page's rows naming the plan's service, found by the device across the whole page (their own
   // controls, merged into the page's map while it's the same page), and the line said about them.
-  serviceRows?: { page: string; items: MapItem[]; line: string; service?: boolean; closest?: Array<{ id: string; text: string; label: string }> }
+  serviceRows?: { page: string; items: MapItem[]; line: string; service?: boolean; closest?: Array<{ id: string; text: string; label: string }>; found?: Array<{ id: string; text: string }> }
   // Decision 19g: no row named the plan's service — the nearest rows for the person's question, and whether it was
   // asked; another service's row offered on a card (and its answer); the service row pressed, as the page names it.
   serviceNone?: { near: string[]; asked?: boolean }
-  serviceOffer?: { asked: string; row: string; id?: string }
+  serviceOffer?: { asked: string; row: string; id?: string; unread?: boolean }
+  // (Decision 35 (c): the person said yes to a press whose row couldn't be read — the booking goes on, never naming a service.)
+  serviceUnread?: boolean
   // (Decision 30: the closest rows the person said no to — the next card offers the next one.)
   serviceDeclined?: string[]
   serviceOK?: string
@@ -1079,9 +1081,19 @@ async function serviceOther(state: AgentState, io: RunnerIO, map: PageMap, call:
   const label = item.label.trim()
   if (!label || isDateLabel(label) || looksLikeSlot(label) || /^\d{1,2}[:.]\d{2}/.test(label)) return false
   let row = SERVICE_LIKE.test(label) ? label : ""
+  let near = ""
+  // (A row the device's own scan read on this page — decision 35's rows — is that control's row.)
+  if (!row && call.id && state.serviceRows?.page === pageKey(map.url)) row = state.serviceRows.found?.find((x) => x.id === call.id)?.text ?? ""
   if (!row && label.length <= 40 && call.id) {
     const r = await io.act({ tool: "rowtext", id: call.id, why: "" }).catch(() => null)
     row = r?.ok && typeof r.data === "string" ? r.data : ""
+    near = r?.ok && typeof r.near === "string" ? r.near : ""
+  }
+  // (Decision 35 (c): a press on a service list whose row the hands can't read — rows sharing one box — is never «the
+  // plan's service»: the person's card, worded as not read, with the words just before the control.)
+  if (!row && call.id && r35ServiceList(state, map)) {
+    state.serviceOffer = { asked: terms[0], row: (near || label).slice(0, 80), unread: true }
+    return true
   }
   if (!row || !SERVICE_LIKE.test(row)) return false
   if (terms.some((t) => termFits(row, t))) {
@@ -1123,6 +1135,11 @@ export function servicePage(map: PageMap): boolean {
   const durations = (map.text.match(/\d\s?(?:min|мин|хв|分|분|dk|phút|دقيقة|h\s?\d{1,2})/giu) ?? []).length
   const prices = (map.text.match(/[€£$₽¥₩₺₴]|(?<![\p{L}])(?:EUR|RUB|USD|GBP|TRY|AED|JPY|KRW|UAH|руб)(?![\p{L}])/gu) ?? []).length
   return durations >= 3 || prices >= 3
+}
+
+/** Decision 35 (c): the page is a service list for this task — the device's scan said so, or the map shows one. */
+function r35ServiceList(state: AgentState, map: PageMap): boolean {
+  return state.serviceRows?.page === pageKey(map.url) ? !!state.serviceRows.service : servicePage(map)
 }
 
 /** Decision 19: the rows of the page naming the plan's service (the hands look through the whole page), up to five, with
@@ -1195,7 +1212,7 @@ async function serviceRowsOn(state: AgentState, io: RunnerIO, map: PageMap): Pro
     if (!rows.length) state.serviceNone = { near: near.map((x) => x.text.slice(0, 80)) }
     // (Decision 28c: the list's other venues whose lines name the service, after one question at most.)
     const others = rows.length ? [] : (state.serviceVenues ?? []).filter((n) => !termFits(map.title ?? "", n))
-    state.serviceRows = { page, items, ...(closest.length ? { closest } : {}), line: others.length ? `${line}. If the person has none of these, leave this place: the list's other places whose lines name «${terms[0]}» — ${others.slice(0, 4).map((n) => `«${n}»`).join(", ")}` : line, service: true }
+    state.serviceRows = { page, items, ...(closest.length ? { closest } : {}), ...(rows.length ? { found: rows.map((x) => ({ id: x.id, text: x.text.slice(0, 160) })) } : {}), line: others.length ? `${line}. If the person has none of these, leave this place: the list's other places whose lines name «${terms[0]}» — ${others.slice(0, 4).map((n) => `«${n}»`).join(", ")}` : line, service: true }
     if (!state.refused) state.refused = line
     else state.noteNext = line
   }
@@ -1905,7 +1922,7 @@ export function recapOf(state: AgentState, map: PageMap, always = false): Recap 
     ...(terms ? { terms: terms.slice(0, 220) } : {}),
     ...(state.bounced ? { again: { field: state.bounced.field.slice(0, 60), ...(state.staleFix?.to ? { to: state.staleFix.to.slice(0, 60) } : {}) } } : {}),
     ...(state.servicePressed ? { service: state.servicePressed.slice(0, 80) } : {}),
-    ...(state.serviceOK && state.serviceOffer ? { serviceOther: state.serviceOffer.asked.slice(0, 60) } : {}),
+    ...(state.serviceOK && state.serviceOffer && !state.serviceUnread ? { serviceOther: state.serviceOffer.asked.slice(0, 60) } : {}),
     ...(price ? { price } : {})
   }
 }
@@ -3614,7 +3631,12 @@ export async function answer(state: AgentState, io: RunnerIO, a: Answer, chosen?
       for (const l of lines) await perform(state, io, { tool: "fill", id: l.id, key: l.key, why: l.id === call.id ? call.why : "" }, verdict, l.id === call.id ? target : `field "${l.label}"`, l.value)
     } else {
       // (19g: yes to another service's row — it's the plan's service from now on.)
-      if (verdict.reason === "service_other" && pending.serviceOther) {
+      if (verdict.reason === "service_other" && pending.serviceOther?.unread) {
+        // (Decision 35 (c): yes to a press whose row wasn't read — the person's; the recap names no service.)
+        state.serviceOK = pending.serviceOther.row
+        state.serviceUnread = true
+        state.serviceNone = undefined
+      } else if (verdict.reason === "service_other" && pending.serviceOther) {
         state.serviceOK = pending.serviceOther.row
         state.servicePressed = pending.serviceOther.row
         state.serviceChoosing = { row: pending.serviceOther.row, asked: "", id: call.id }
@@ -3637,9 +3659,9 @@ export async function answer(state: AgentState, io: RunnerIO, a: Answer, chosen?
     // (19g: no to another service's row — the question with the page's nearest rows, or the task's honest end.)
     const otherNo = verdict.reason === "service_other" && pending.serviceOther
     const elsewhere = otherNo ? (state.serviceVenues ?? []).slice(0, 4) : []
-    state.log.push({ call, target: target ?? undefined, result: otherNo ? `the person said no to «${pending.serviceOther!.row.slice(0, 60)}» instead of «${pending.serviceOther!.asked.slice(0, 40)}»: book no other service; ${elsewhere.length ? `leave this place — the list's places whose lines name it: ${elsewhere.map((n) => `«${n}»`).join(", ")} (open one of those)` : "ask them which one will do (ask_user, the page's nearest rows and «none of these»), or end with what you found"}` : "the person said no" })
+    state.log.push({ call, target: target ?? undefined, result: otherNo && pending.serviceOther!.unread ? `the person said no: that press's row couldn't be read (words before it: «${pending.serviceOther!.row.slice(0, 60)}»), and they didn't take it as «${pending.serviceOther!.asked.slice(0, 40)}»: press a row that names it, or ask them which one will do (ask_user, the page's nearest rows and «none of these»)` : otherNo ? `the person said no to «${pending.serviceOther!.row.slice(0, 60)}» instead of «${pending.serviceOther!.asked.slice(0, 40)}»: book no other service; ${elsewhere.length ? `leave this place — the list's places whose lines name it: ${elsewhere.map((n) => `«${n}»`).join(", ")} (open one of those)` : "ask them which one will do (ask_user, the page's nearest rows and «none of these»), or end with what you found"}` : "the person said no" })
     if (otherNo) state.serviceNone = { near: state.serviceNone?.near ?? [], asked: false }
-    if (otherNo) state.serviceDeclined = [...(state.serviceDeclined ?? []), pending.serviceOther!.row.slice(0, 80)].slice(-8)
+    if (otherNo && !pending.serviceOther?.unread) state.serviceDeclined = [...(state.serviceDeclined ?? []), pending.serviceOther!.row.slice(0, 80)].slice(-8)
     state.lines.push(line(call, verdict, target, false))
   }
   await io.save(state)

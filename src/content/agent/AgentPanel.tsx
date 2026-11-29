@@ -135,7 +135,7 @@ export function stepText(state: Pick<PanelAgent, "pending">): string {
     case "go": return p.verdict.reason === "other_site" ? t("agentStepGo", name) : t("agentStepClick", name)
     // (Decision 16: a priced choice is a choice with its price, not a payment — the card says so.)
     // (Decision 19g: another service than the asked one — the person chooses it or not.)
-    default: return p.verdict.reason === "service_other" && p.serviceOther ? t("agentStepServiceOther", p.serviceOther.asked, p.serviceOther.row) : p.verdict.reason === "priced_choice" ? t("agentStepPricedChoice", name) : t("agentStepClick", name)
+    default: return p.verdict.reason === "service_other" && p.serviceOther?.unread ? t("agentStepServiceUnread", p.serviceOther.asked, p.serviceOther.row) : p.verdict.reason === "service_other" && p.serviceOther ? t("agentStepServiceOther", p.serviceOther.asked, p.serviceOther.row) : p.verdict.reason === "priced_choice" ? t("agentStepPricedChoice", name) : t("agentStepClick", name)
   }
 }
 

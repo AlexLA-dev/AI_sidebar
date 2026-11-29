@@ -3197,6 +3197,9 @@
  "agentStepServiceOther": {
   "message": "このページに「{0}」はありません。代わりに「{1}」を選びますか？"
  },
+ "agentStepServiceUnread": {
+  "message": "このボタンがどのメニューを選ぶのか読み取れません（すぐ横の言葉：「{1}」）。「{0}」として選びますか？"
+ },
  "agentRecapService": {
   "message": "メニュー：{0}"
  },

@@ -1095,6 +1095,7 @@
   "agentRecapAgain": "Pergunto de novo: a página recusou a primeira tentativa por causa de “{0}”.",
   "agentRecapAgainTo": "Pergunto de novo: a página recusou a primeira tentativa por causa de “{0}”; agora está escolhido “{1}”.",
   "agentStepServiceOther": "A página não tem “{0}”. Escolher “{1}” no lugar?",
+  "agentStepServiceUnread": "Não consigo saber qual serviço este botão escolhe (as palavras ao lado: “{1}”). Escolher como “{0}”?",
   "agentRecapService": "Serviço: {0}",
   "agentRecapServiceOther": "Não é “{0}”, o pedido: você escolheu este.",
   "agentStepPricedChoice": "Escolher “{0}” — uma opção com preço, não um pagamento",
