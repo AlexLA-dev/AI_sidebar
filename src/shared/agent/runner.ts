@@ -388,7 +388,7 @@ export function appleKind(tool: ToolCall["tool"]): "reminders" | "calendar" {
 
 /** The device's date, weekday, time and zone, for the model's «tomorrow» and «after 18:00». */
 /** The person's today, YYYY-MM-DD, and zone. */
-function localDay(d = new Date()): string {
+function localDay(d = clock()): string {
   const p = (n: number) => String(n).padStart(2, "0")
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
@@ -400,7 +400,14 @@ function localZone(): string {
   }
 }
 
-export function nowLine(d = new Date()): string {
+// (Round 149's head, the stand's clock: a stand or a test may set the agent's «now» — the line the model reads and the day
+// the device counts from — so a case written for a fixed date stays a future one. The device's own time otherwise.)
+let clock: () => Date = () => new Date()
+export function setAgentClock(fn: (() => Date) | null): void {
+  clock = fn ?? (() => new Date())
+}
+
+export function nowLine(d = clock()): string {
   const p = (n: number) => String(n).padStart(2, "0")
   const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]
   let zone = ""
@@ -1036,7 +1043,7 @@ export function suggestFirst(q: PlanQuestion, name: string, listed: Set<string>)
 
 /** Today on the device (YYYY-MM-DD), the year a day without one is read against. */
 function todayIso(): string {
-  const d = new Date()
+  const d = clock()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 

@@ -57,3 +57,17 @@ test("38: a past day is never pressed, as an opener or as the day; the next day 
     assert.ok(!s.presses.includes("p28"), `${lang}: ${s.presses.join(", ")}`)
   }
 })
+
+// Round 149's head: the agent's clock, set by a stand or a test, is the «now» the model reads and the day the device counts
+// from; unset, the device's own time.
+import { nowLine, setAgentClock } from "../src/shared/agent/runner.ts"
+
+test("the agent's clock: set, «now» and the device's today follow it; unset, the device's own time", () => {
+  setAgentClock(() => new Date("2026-11-20T10:00:00"))
+  try {
+    assert.match(nowLine(), /2026-11-20/)
+  } finally {
+    setAgentClock(null)
+  }
+  assert.doesNotMatch(nowLine(), /2026-11-20/)
+})
