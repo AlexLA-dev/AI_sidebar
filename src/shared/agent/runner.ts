@@ -343,6 +343,8 @@ export interface ActReply {
 }
 
 export interface RunnerIO {
+  // (Decision 38 (c): today, YYYY-MM-DD, when the caller sets it — tests and stands; the device's date otherwise.)
+  today?: () => string
   // The page's map now (null: the page is changing; the runner waits and asks again). `money`: with every amount on the
   // page (it reads the whole page's text: only when the plan's price check needs it).
   map(opts?: { money?: boolean; part?: number; open?: number[]; openUrl?: string; words?: string[] }): Promise<PageMap | null>
@@ -1100,8 +1102,12 @@ async function serviceOther(state: AgentState, io: RunnerIO, map: PageMap, call:
   // plan's service»: the person's card, worded as not read, with the words just before the control.)
   // (Round 148's real rows: the card fired on a cookie layer's «Настроить параметры» and «Закрыть» on a service list — only a
   // press among two or more same-labelled controls is a list's unread row, the shape 35 (c) was made for.)
+  // (Decision 35 (c), amended by the director: the card is for a choice of a service — a press among two or more
+  // same-labelled controls, or one whose label is a choose / select / book word; never a close or settings control, never in
+  // a cookie or consent layer.)
   const twins = map.items.filter((i) => i.label.trim().toLocaleLowerCase() === label.toLocaleLowerCase()).length >= 2
-  if (!row && call.id && twins && item.where !== "dialog" && r35ServiceList(state, map)) {
+  const layer = /^(cookies|consent)/.test(verdict.reason) || COOKIE_WORDS.test(label) || (item.where === "dialog" && COOKIE_WORDS.test(map.text) && !twins)
+  if (!row && call.id && (twins || CHOOSE_WORDS.test(label)) && !CLOSE_OR_SETTINGS.test(label) && !layer && r35ServiceList(state, map)) {
     state.serviceOffer = { asked: terms[0], row: (near || label).slice(0, 80), unread: true }
     return true
   }
@@ -1184,6 +1190,11 @@ async function serviceReread(state: AgentState, io: RunnerIO): Promise<string> {
   }
   return ""
 }
+
+// Decision 35 (c), amended: a choose / select / book word, in the 15 languages; a close or settings control; a cookie word.
+const CHOOSE_WORDS = /^\s*(choose|select|book|book now|choisir|sélectionner|réserver|wählen|auswählen|buchen|elegir|seleccionar|reservar|scegli|seleziona|prenota|escolher|selecionar|seç|rezervasyon yap|randevu al|выбрать|записаться|забронировать|обрати|вибрати|записатися|забронювати|選択|選ぶ|予約|予約する|선택|예약|예약하기|选择|预约|預約|選擇|chọn|đặt|đặt lịch|اختر|اختيار|احجز)\s*$/iu
+const CLOSE_OR_SETTINGS = /(close|закрыть|закрити|schließen|fermer|cerrar|chiudi|fechar|kapat|閉じる|닫기|关闭|關閉|đóng|إغلاق|[×✕]|settings|customi[sz]e|manage|preferences|настро|параметр|налаштування|einstellungen|paramètres|configuración|personalizar|impostazioni|configurações|ayarlar|設定|설정|设置|cài đặt|الإعدادات)/iu
+const COOKIE_WORDS = /cookie|куки|файлы cookie|cookies|çerez|クッキー|쿠키|ملفات تعريف|consent|согласи|einwillig|consentement|consentimiento|consenso|consentimento|同意|동의/iu
 
 /** Decision 35 (c): the page is a service list for this task — the device's scan said so, or the map shows one. */
 function r35ServiceList(state: AgentState, map: PageMap): boolean {
@@ -3336,7 +3347,8 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
     },
     stopped: async () => !!(await io.isStopped?.().catch(() => false))
   }
-  const ask = (day: string) => ({ date: day, end: nights ? addDays(day, nights) : undefined, last, from: b.from, until: b.until, byDays: DAY_KINDS.has(b.kind) })
+  const today = io.today?.() ?? todayIso()
+  const ask = (day: string) => ({ date: day, end: nights ? addDays(day, nights) : undefined, last, from: b.from, until: b.until, byDays: DAY_KINDS.has(b.kind), ...(/^\d{4}-\d{2}-\d{2}$/.test(today) ? { today } : {}) })
   // Decision 26: the page's own address first, when it carries the days; then its controls.
   let r = (await addressStep(state, io, map, from, nights ? addDays(from, nights) : undefined)) ?? (await setDates(ask(from), dio))
   // Decision 25: set, but the page's own date field or address shows other days: the device sets them again, once
@@ -3392,7 +3404,9 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   // (Decision 36 (d, e): the device's own presses in this step's line, and the chosen service read again after them.)
   const said = devicePressNote(state)
   const reread = said ? await serviceReread(state, io) : ""
-  state.log.push({ call: { ...call, date: from }, result: `${auto ? "the device went to the day itself: " : ""}${r.line}${said}${reread}` })
+  // (Decision 38 (e): no dates set, yet the device pressed things — the line says so, for the model to undo them.)
+  const undo = said && (r.fallback || !r.landed) ? ": none of those set the dates — undo what they changed on the page (press them again, or go back) before going on" : ""
+  state.log.push({ call: { ...call, date: from }, result: `${auto ? "the device went to the day itself: " : ""}${r.line}${said}${undo}${reread}` })
   state.lines.push(line({ ...call, date: r.landed ?? from }, { cls: "free", reason: "dates" }, null, !r.fallback && !r.stopped, moved || undefined))
   if (r.stopped) state.status = "stopped"
   return r

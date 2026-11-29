@@ -252,7 +252,9 @@ test("after set_dates set a stay's first day, the stay's own days pressed by han
       return { ok: true, note: "the page changed", changed: true }
     },
     waitPage: async () => {}, ask: async () => replies.shift() ?? step({ tool: "done", summary: "", why: "" }, "free", "read"),
-    save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 30
+    save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 30,
+    // (Round 149: the case is written for 28 November 2026 — today is set before it, as decision 38 never presses a past day.)
+    today: () => "2026-11-20"
   }
   const st = newState("sd142", "Book a room for 2 adults from 28 November to 1 December 2026", "en", "https://salon.example/book")
   st.plan = { steps: [], questions: [], perms: [], self: [], prices: [], risky: [], approved: true, booking: { kind: "stay", date: "2026-11-28", dateEnd: "2026-12-01", from: "09:00", until: "21:00", minutes: 0, personal: false } } as unknown as TaskPlan

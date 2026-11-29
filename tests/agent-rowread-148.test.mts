@@ -169,3 +169,31 @@ test("35c, round 148's real rows: a cookie layer's own button on a service list 
     assert.ok(acts.some((a) => a.tool === "click" && a.id === "ck"), lang)
   }
 })
+
+test("35c amended: a lone choose word with no readable row is the card; a layer's «Настроить параметры» / «Закрыть» never is (four scripts)", async () => {
+  const run = async (lang: Lang, items: Array<{ id: string; label: string; where?: string }>, press: string, text: string) => {
+    const replies = [{ ok: true, call: { tool: "click", id: press, why: "" }, verdict: { cls: "free", reason: "click" } }]
+    const io = {
+      map: async () => ({ url: "https://salon.example/venue", title: W[lang].venue, lang, more: 0, part: 1, parts: 1, forms: [], text, items: items.map((i) => ({ role: "button", ...i })) }) as unknown as PageMap,
+      act: async (c: ToolCall) => {
+        if (c.tool === "rows") return { ok: true, note: "no row", data: JSON.stringify({ rows: [], groups: [], service: 3, near: [] }) }
+        if (c.tool === "rowtext") return { ok: true, note: "row unread", data: "", near: "" }
+        return { ok: true, note: "the page changed", changed: true }
+      },
+      waitPage: async () => {}, ask: async () => replies.shift() ?? { ok: true, call: { tool: "done", summary: "x", why: "" }, verdict: { cls: "free", reason: "read" } },
+      save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 4, planning: false,
+      device: async () => ({ reminders: "yes", calendar: "none" }), rules: async () => DEFAULT_RULES, playbook: { get: async () => null, put: async () => {} }
+    } as unknown as RunnerIO
+    return drive(planned(lang), io)
+  }
+  for (const lang of Object.keys(W) as Lang[]) {
+    const w = W[lang]
+    const list = w.rows.map((r) => `${r} · 30 min · €25`).join(" ") + " Kids · 20 min · €15"
+    const lone = await run(lang, [{ id: "c0", label: w.choose }], "c0", list)
+    assert.equal(lone.pending?.verdict.reason, "service_other", `${lang}: lone`)
+    for (const label of ["Настроить параметры", "Закрыть"]) {
+      const st = await run(lang, [{ id: "c0", label: w.choose }, { id: "c1", label: w.choose }, { id: "k", label, where: "dialog" }], "k", `${list} Мы используем cookie`)
+      assert.notEqual(st.pending?.verdict.reason, "service_other", `${lang}: ${label}`)
+    }
+  }
+})
