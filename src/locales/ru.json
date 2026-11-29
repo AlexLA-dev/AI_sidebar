@@ -1376,5 +1376,14 @@
   "limitCardTitleBack": "Бесплатные ответы снова доступны",
   "gAgentTitle": "Забронирует за вас прямо на странице",
   "gAgentLine": "ContextFlow выберет время, подставит имя и контакты из «Моих данных» и забронирует. Оплата и вход остаются за вами, а «Стоп» всегда под рукой.",
-  "gAgentRequest": "столик на двоих завтра в 19:00"
+  "gAgentRequest": "столик на двоих завтра в 19:00",
+  "agentRecapPriceTotal": "Цена за весь срок или заказ, как на странице: {0}",
+  "agentRecapPriceEach": "Цена: {0}",
+  "agentRecapPriceWorked": "Цена: {0} × {1} = {2} — посчитано ContextFlow, это не итог страницы",
+  "agentRecapPriceUnknown": "Цена: {0} (страница не пишет, за что)",
+  "agentBasisNight": "за ночь",
+  "agentBasisPerson": "с человека",
+  "agentBasisUnit": "за штуку",
+  "agentTaxIn": "с налогами",
+  "agentTaxOut": "без налогов"
 }

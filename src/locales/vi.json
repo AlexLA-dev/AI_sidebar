@@ -1376,5 +1376,14 @@
   "limitCardTitleBack": "Câu trả lời miễn phí đã quay lại",
   "gAgentTitle": "Đặt chỗ giúp bạn, ngay trên trang",
   "gAgentLine": "ContextFlow chọn giờ, điền tên và thông tin liên hệ của bạn từ Thông tin của tôi rồi đặt chỗ. Thanh toán và đăng nhập vẫn do bạn tự làm, và Dừng luôn ở đó.",
-  "gAgentRequest": "bàn cho hai người lúc 19:00 ngày mai"
+  "gAgentRequest": "bàn cho hai người lúc 19:00 ngày mai",
+  "agentRecapPriceTotal": "Giá cho cả kỳ lưu trú hoặc đơn hàng, như trang hiển thị: {0}",
+  "agentRecapPriceEach": "Giá: {0}",
+  "agentRecapPriceWorked": "Giá: {0} × {1} = {2} — do ContextFlow tính, không phải tổng của trang",
+  "agentRecapPriceUnknown": "Giá: {0} (trang không ghi tính theo gì)",
+  "agentBasisNight": "mỗi đêm",
+  "agentBasisPerson": "mỗi người",
+  "agentBasisUnit": "mỗi cái",
+  "agentTaxIn": "đã gồm thuế",
+  "agentTaxOut": "chưa gồm thuế"
 }

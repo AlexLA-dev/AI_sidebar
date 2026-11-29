@@ -1376,5 +1376,14 @@
   "limitCardTitleBack": "무료 답변이 돌아왔어요",
   "gAgentTitle": "페이지에서 바로 대신 예약해 줘요",
   "gAgentLine": "ContextFlow가 시간을 고르고 ‘내 정보’에서 이름과 연락처를 채워 예약해요. 결제와 로그인은 직접 하시고, ‘중지’는 언제든 누를 수 있어요.",
-  "gAgentRequest": "내일 저녁 7시에 두 명 자리 예약해 줘"
+  "gAgentRequest": "내일 저녁 7시에 두 명 자리 예약해 줘",
+  "agentRecapPriceTotal": "전체 숙박 또는 주문 요금(페이지 표시 그대로): {0}",
+  "agentRecapPriceEach": "요금: {0}",
+  "agentRecapPriceWorked": "요금: {0} × {1} = {2} — ContextFlow가 계산한 값으로, 페이지의 합계가 아닙니다",
+  "agentRecapPriceUnknown": "요금: {0}(무엇 기준인지 페이지에 없습니다)",
+  "agentBasisNight": "1박당",
+  "agentBasisPerson": "1인당",
+  "agentBasisUnit": "개당",
+  "agentTaxIn": "세금 포함",
+  "agentTaxOut": "세금 별도"
 }

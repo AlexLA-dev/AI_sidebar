@@ -1376,5 +1376,14 @@
   "limitCardTitleBack": "Ücretsiz yanıtlarınız geri geldi",
   "gAgentTitle": "Sizin yerinize, sayfanın içinde rezervasyon yapar",
   "gAgentLine": "ContextFlow saati seçer, adınızı ve iletişim bilgilerinizi “Bilgilerim” bölümünden doldurur ve rezervasyonu yapar. Ödeme ve oturum açma sizde kalır, “Durdur” düğmesi ise her zaman elinizin altındadır.",
-  "gAgentRequest": "yarın saat 19.00'da iki kişilik masa"
+  "gAgentRequest": "yarın saat 19.00'da iki kişilik masa",
+  "agentRecapPriceTotal": "Tüm konaklama veya sipariş için fiyat, sayfada gösterildiği gibi: {0}",
+  "agentRecapPriceEach": "Fiyat: {0}",
+  "agentRecapPriceWorked": "Fiyat: {0} × {1} = {2}; ContextFlow hesapladı, sayfanın toplamı değil",
+  "agentRecapPriceUnknown": "Fiyat: {0} (sayfa neyin fiyatı olduğunu yazmıyor)",
+  "agentBasisNight": "gecelik",
+  "agentBasisPerson": "kişi başı",
+  "agentBasisUnit": "adet başı",
+  "agentTaxIn": "vergiler dahil",
+  "agentTaxOut": "vergiler hariç"
 }

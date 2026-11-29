@@ -38,3 +38,15 @@ const MONEY_TIGHT = new RegExp(`(?:(?:${CUR})\\s?(${NUM_TIGHT}))|(?:(${NUM_TIGHT
 export function withoutAmounts(text: string, tight = false): string {
   return text.replace(tight ? MONEY_TIGHT : MONEY, " ").replace(/\s+/g, " ").trim()
 }
+
+/** Each amount written in a text with where it stands (decision 24: the words beside it say per what). A plain space
+ *  read both ways (amounts()) keeps its wider reading here, the one the page shows. */
+export function amountSpans(text: string): Array<{ value: number; raw: string; start: number; end: number }> {
+  const out: Array<{ value: number; raw: string; start: number; end: number }> = []
+  for (const m of text.matchAll(MONEY)) {
+    const raw = m[1] ?? m[2] ?? ""
+    const v = amountOf(raw)
+    if (v !== null && v > 0 && m.index !== undefined) out.push({ value: v, raw: m[0].trim(), start: m.index, end: m.index + m[0].length })
+  }
+  return out
+}

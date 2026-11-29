@@ -4037,6 +4037,33 @@
  "gAgentRequest": {
   "message": "訂明天晚上 7 點的兩人座位"
  },
+ "agentRecapPriceTotal": {
+  "message": "整個住宿或訂單的價格（依頁面顯示）：{0}"
+ },
+ "agentRecapPriceEach": {
+  "message": "價格：{0}"
+ },
+ "agentRecapPriceWorked": {
+  "message": "價格：{0} × {1} = {2}（由 ContextFlow 計算，不是頁面的總價）"
+ },
+ "agentRecapPriceUnknown": {
+  "message": "價格：{0}（頁面未說明以什麼計）"
+ },
+ "agentBasisNight": {
+  "message": "每晚"
+ },
+ "agentBasisPerson": {
+  "message": "每人"
+ },
+ "agentBasisUnit": {
+  "message": "每件"
+ },
+ "agentTaxIn": {
+  "message": "含稅"
+ },
+ "agentTaxOut": {
+  "message": "不含稅"
+ },
  "tip_4cf1b54b00": {
   "message": "提示"
  },

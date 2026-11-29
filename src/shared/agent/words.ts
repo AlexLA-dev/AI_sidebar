@@ -547,3 +547,102 @@ export const NAV_AWAY = [
   "查看購物車", "載入更多", "搜尋", "繼續購物",
   "đến giỏ hàng", "xem giỏ hàng", "xem thêm", "tải thêm", "tìm kiếm", "quay lại", "tiếp tục mua sắm"
 ]
+
+// Round 146, decision 22: an address's words that make it a payment, an order's or a sign-in page — never opened by the
+// device itself (the model's «go» to it is classed as any link). Matched as whole words of an address's path and query
+// names (addressWords), in the 15 languages as addresses write them (often Latin even in other scripts).
+export const ADDRESS_STOP_WORDS = [
+  "pay", "payment", "payments", "checkout", "billing", "cart", "basket", "purchase", "wallet", "card", "order", "orders", "invoice",
+  "login", "logon", "signin", "sign", "auth", "oauth", "sso", "account", "accounts", "register", "signup", "password", "authorize",
+  "oplata", "oplatit", "korzina", "zakaz", "vhod", "voiti", "registratsiya", "оплата", "корзина", "заказ", "вход", "войти", "регистрация", "оплатити", "кошик", "замовлення", "вхід",
+  "kasse", "bezahlen", "zahlung", "warenkorb", "bestellung", "anmelden", "anmeldung", "konto", "registrieren",
+  "paiement", "payer", "panier", "commande", "connexion", "compte", "inscription",
+  "pago", "pagar", "carrito", "pedido", "cuenta", "registro", "iniciar",
+  "pagamento", "pagare", "carrello", "ordine", "accedi", "accesso", "conta", "carrinho", "entrar", "cadastro",
+  "odeme", "ödeme", "sepet", "siparis", "sipariş", "giris", "giriş", "kayit", "kayıt", "hesap",
+  "الدفع", "دفع", "السلة", "طلب", "تسجيل", "الدخول", "حساب",
+  "決済", "支払い", "カート", "注文", "ログイン", "会員登録", "결제", "장바구니", "주문", "로그인", "회원가입",
+  "支付", "付款", "结账", "結帳", "购物车", "購物車", "订单", "訂單", "登录", "登錄", "登入", "注册", "註冊",
+  "thanhtoan", "giohang", "dangnhap", "dangky"
+]
+
+// Round 146, decision 24 (the owner: per night or unit against the whole stay, as sites show them differently): the
+// words beside an amount that say per what it is, in the 15 languages. Matched in the few words right after the amount
+// (or right before it); symbols («/night», «× 2 nights», «p.p.») in basis.ts.
+export const BASIS_WORDS: Record<"night" | "person" | "unit" | "total", string[]> = {
+  night: [
+    "night", "nights", "nightly", "per night", "a night", "avg per night", "per room per night",
+    "ночь", "за ночь", "в ночь", "сутки", "за сутки", "в сутки", "ночей", "ночи",
+    "ніч", "за ніч", "доба", "за добу", "ночей",
+    "nacht", "pro nacht", "nächte", "die nacht",
+    "nuit", "par nuit", "la nuit", "nuits",
+    "noche", "por noche", "la noche", "noches",
+    "notte", "a notte", "per notte", "notti",
+    "noite", "por noite", "a noite", "noites", "diária",
+    "gece", "gecelik", "gece başı", "geceliği",
+    "ليلة", "لليلة", "في الليلة", "الليلة", "ليال", "ليالٍ",
+    "泊", "1泊", "1泊あたり", "박", "1박", "1박당", "晚", "每晚", "一晚", "/晚",
+    "đêm", "mỗi đêm", "một đêm"
+  ],
+  person: [
+    "person", "per person", "a person", "pp", "per guest", "per adult", "per head",
+    "человек", "с человека", "за человека", "на человека", "чел", "с гостя",
+    "особу", "за особу", "з людини", "на людину",
+    "person", "pro person", "pro kopf",
+    "personne", "par personne", "pers",
+    "persona", "por persona", "a persona", "per persona",
+    "pessoa", "por pessoa",
+    "kişi", "kişi başı", "kişi başına",
+    "شخص", "للشخص", "لكل شخص", "للفرد",
+    "1名", "1名あたり", "お一人様", "1인", "1인당", "인당", "每人", "每位", "/人",
+    "người", "mỗi người", "một người"
+  ],
+  unit: [
+    "each", "per ticket", "a ticket", "per item", "per unit", "per piece", "ticket",
+    "за билет", "билет", "за штуку", "шт", "за шт",
+    "за квиток", "квиток", "за штуку",
+    "pro ticket", "pro stück", "stück", "je ticket",
+    "par billet", "le billet", "pièce", "l'unité",
+    "por entrada", "por boleto", "la entrada", "c u", "cada uno", "unidad",
+    "a biglietto", "cadauno", "cad", "al pezzo",
+    "por ingresso", "por bilhete", "cada", "unidade",
+    "bilet başı", "adet", "tanesi",
+    "للتذكرة", "لكل تذكرة", "للقطعة",
+    "1枚", "1枚あたり", "1個", "장당", "1장", "개당", "每张", "每張", "每件", "/张", "/張",
+    "mỗi vé", "một vé", "mỗi cái"
+  ],
+  total: [
+    "total", "in total", "in all", "total price", "for the stay", "for your stay", "whole stay", "grand total", "total due", "trip total",
+    "итого", "всего", "за весь срок", "за всё время", "за все", "общая стоимость", "за проживание",
+    "разом", "всього", "загалом", "загальна вартість",
+    "gesamt", "insgesamt", "gesamtpreis", "summe", "für den aufenthalt",
+    "au total", "total du séjour", "prix total", "pour le séjour",
+    "en total", "precio total", "total de la estancia", "por la estancia",
+    "totale", "in totale", "prezzo totale", "per il soggiorno",
+    "no total", "preço total", "total da estadia", "pela estadia",
+    "toplam", "toplam fiyat", "konaklama için",
+    "الإجمالي", "المجموع", "السعر الإجمالي", "إجمالي",
+    "合計", "総額", "合計金額", "총액", "합계", "총 요금", "总计", "總計", "合计", "总价", "總價",
+    "tổng", "tổng cộng", "tổng giá"
+  ]
+}
+
+// Taxes and fees beside an amount: included or not (decision 24).
+export const TAX_IN_WORDS = [
+  "incl taxes", "incl tax", "including taxes", "including tax", "taxes included", "tax included", "taxes and fees included", "incl taxes and fees", "includes taxes",
+  "с налогами", "включая налоги", "налоги включены", "с учетом налогов", "з податками", "включно з податками", "податки включено",
+  "inkl steuern", "inkl mwst", "inklusive steuern", "steuern inbegriffen",
+  "taxes incluses", "ttc", "taxes comprises", "impuestos incluidos", "iva incluido", "con impuestos",
+  "tasse incluse", "iva inclusa", "impostos incluídos", "com impostos", "taxas incluídas",
+  "vergiler dahil", "kdv dahil", "vergi dahil", "شامل الضرائب", "تشمل الضرائب",
+  "税込", "税込み", "税・サービス料込", "세금 포함", "세금포함", "含税", "含稅", "đã bao gồm thuế", "gồm thuế"
+]
+export const TAX_OUT_WORDS = [
+  "excl taxes", "excl tax", "excluding taxes", "plus taxes", "taxes not included", "before taxes", "taxes and fees not included", "+ taxes", "taxes extra",
+  "без налогов", "плюс налоги", "налоги не включены", "без податків", "податки не включено",
+  "zzgl steuern", "exkl steuern", "zuzüglich steuern", "ohne steuern",
+  "hors taxes", "taxes non comprises", "taxes en sus", "impuestos no incluidos", "más impuestos", "sin impuestos",
+  "tasse escluse", "più tasse", "iva esclusa", "impostos não incluídos", "mais impostos", "sem impostos",
+  "vergiler hariç", "kdv hariç", "غير شامل الضرائب", "لا تشمل الضرائب",
+  "税抜", "税別", "세금 별도", "세금별도", "不含税", "不含稅", "chưa bao gồm thuế", "chưa gồm thuế"
+]

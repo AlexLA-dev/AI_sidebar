@@ -4037,6 +4037,33 @@
  "gAgentRequest": {
   "message": "明日19時に2名で席を予約して"
  },
+ "agentRecapPriceTotal": {
+  "message": "滞在全体・注文全体の料金（ページの表示どおり）：{0}"
+ },
+ "agentRecapPriceEach": {
+  "message": "料金：{0}"
+ },
+ "agentRecapPriceWorked": {
+  "message": "料金：{0} × {1} = {2}（ContextFlowの計算で、ページの合計ではありません）"
+ },
+ "agentRecapPriceUnknown": {
+  "message": "料金：{0}（何あたりかはページに書かれていません）"
+ },
+ "agentBasisNight": {
+  "message": "1泊あたり"
+ },
+ "agentBasisPerson": {
+  "message": "1名あたり"
+ },
+ "agentBasisUnit": {
+  "message": "1点あたり"
+ },
+ "agentTaxIn": {
+  "message": "税込"
+ },
+ "agentTaxOut": {
+  "message": "税抜"
+ },
  "tip_4cf1b54b00": {
   "message": "ヒント"
  },

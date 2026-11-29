@@ -1376,5 +1376,14 @@
   "limitCardTitleBack": "Suas respostas grátis voltaram",
   "gAgentTitle": "Ele reserva por você, direto na página",
   "gAgentLine": "O ContextFlow escolhe o horário, preenche seu nome e seus contatos a partir de “Meus dados” e faz a reserva. Pagar e entrar na conta continuam com você, e “Parar” está sempre à mão.",
-  "gAgentRequest": "mesa para dois amanhã às 19h"
+  "gAgentRequest": "mesa para dois amanhã às 19h",
+  "agentRecapPriceTotal": "Preço da estadia ou do pedido inteiro, como a página mostra: {0}",
+  "agentRecapPriceEach": "Preço: {0}",
+  "agentRecapPriceWorked": "Preço: {0} × {1} = {2}, calculado pelo ContextFlow, não é o total da página",
+  "agentRecapPriceUnknown": "Preço: {0} (a página não diz por quê)",
+  "agentBasisNight": "por noite",
+  "agentBasisPerson": "por pessoa",
+  "agentBasisUnit": "por unidade",
+  "agentTaxIn": "impostos incluídos",
+  "agentTaxOut": "impostos não incluídos"
 }

@@ -4037,6 +4037,33 @@
  "gAgentRequest": {
   "message": "mesa para dos mañana a las 19:00"
  },
+ "agentRecapPriceTotal": {
+  "message": "Precio de toda la estancia o el pedido, como lo muestra la página: {0}"
+ },
+ "agentRecapPriceEach": {
+  "message": "Precio: {0}"
+ },
+ "agentRecapPriceWorked": {
+  "message": "Precio: {0} × {1} = {2}, calculado por ContextFlow, no es el total de la página"
+ },
+ "agentRecapPriceUnknown": {
+  "message": "Precio: {0} (la página no dice por qué)"
+ },
+ "agentBasisNight": {
+  "message": "por noche"
+ },
+ "agentBasisPerson": {
+  "message": "por persona"
+ },
+ "agentBasisUnit": {
+  "message": "por unidad"
+ },
+ "agentTaxIn": {
+  "message": "impuestos incluidos"
+ },
+ "agentTaxOut": {
+  "message": "impuestos no incluidos"
+ },
  "tip_4cf1b54b00": {
   "message": "Consejos"
  },

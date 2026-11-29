@@ -10,16 +10,18 @@
 import { APPLE_TOOLS } from "./call.ts"
 import { dayItems, dayOf, dayWords, daysInText, isDateLabel, showsDay, weekdayOnly } from "./dates.ts"
 import { wordTest } from "./match.ts"
-import { BOOKING_WORDS, CANCEL_TERMS_WORDS, NEXT_FREE_WORDS } from "./words.ts"
+import { pricedIn, basesIn, basisWords, type Basis } from "./basis.ts"
+import { ADDRESS_STOP_WORDS, BOOKING_WORDS, CANCEL_TERMS_WORDS, NEXT_FREE_WORDS } from "./words.ts"
 export { dayItems, isDateLabel }
 import { classify, entryPress } from "./classify.ts"
-import { countRefusal } from "./counts.ts"
+import { countRefusal, peopleSaid } from "./counts.ts"
 import { keyOfAutocomplete, liveEntries, modelKey, shapeValue, withNameParts, type FormEntry } from "./formdata.ts"
 import { hostOf, sameSite, siteOfHost, type SitePolicy } from "./sites.ts"
 import { pageSubject, subjectLine, titleName } from "./subject.ts"
 import { cardsOf, onVenue, rankVenues, termFits, venueNote, venueOf, venuesOn, type Venue } from "./venues.ts"
 import { addDays, freeLineIn, honestChoices, looksLikeSlot, nearerTimes, pageChoices, readRules, rulesLine, shiftZone, timesIn } from "./rules.ts"
-import { setDates, type DatesIO, type DatesResult } from "./setdates.ts"
+import { FULL as FULL_DAY, setDates, type DatesIO, type DatesResult } from "./setdates.ts"
+import { addressPage, addressWithDates } from "./addrdates.ts"
 import { codesIn, codesOf, deviceRegion, dialControl, dialNames, fixedPrefix, internationalDigits, nationalPart, type DialChoice } from "./phone.ts"
 import { pageKind } from "./events.ts"
 import { addContactFill, NAME_SAID, bareLabel, buildPlan, contactField, contactKind, requestGives, pathOf, checkPlan, contactAsked, covered, fieldKind, keyKind, factKey, factLabel, missingPress, personWords, requestWithAnswers, planLine, planNeedsPerson, contactInWords, priceChanged, saidInWords, savedAnswers, type Perm, type PlanBooking, type PlanQuestion, type TaskPlan, DAY_KINDS, sameTaskPage, windowOf } from "./taskplan.ts"
@@ -75,6 +77,10 @@ export interface Recap {
   // its card, or their answer, approved it).
   service?: string
   serviceOther?: string
+  // Decision 24 (round 146): the price with its basis — the page's own total for the whole stay or order when it shows
+  // one; otherwise the per-night, per-person or per-unit amount with its count and the device's sum (worked), never
+  // shown as the page's total; or one amount whose basis the page doesn't say.
+  price?: { amount: string; basis: Basis; taxes?: "in" | "out"; count?: number; worked?: string }
 }
 
 export interface AgentState {
@@ -172,6 +178,19 @@ export interface AgentState {
   // A stay's or a rental's days as set_dates set them (its first day, and its last when known): pressing either by hand
   // afterwards is never refused (round 141: a stays site's last day refused as «before the asked day» and «pressed already»).
   stay?: { in: string; out?: string }
+  // Decision 24: the price limit's question was asked (the page showed no amount of its basis), and how many answers
+  // the person had given when the press was refused (an answer after it approves the press).
+  limitAsked?: boolean
+  limitAt?: number
+  // Decision 25: the device set the dates again once after a mismatch (at set_dates or before the booking's press).
+  datesRepaired?: boolean
+  // Decision 27: the device pressed the window's offered days itself and none showed a free time.
+  walkedEmpty?: boolean
+  // Decision 28: the last list's venues whose lines name the plan's service, and the lists already sent back once.
+  serviceVenues?: string[]
+  serviceVenueNudged?: string[]
+  // Decision 26: sites whose address didn't take the dates (the page's controls showed others): controls only there.
+  addressOff?: string[]
   // The outline's parts the model opened on this page (read_page with an outline): they stay open (round 139).
   openParts?: { page: string; parts: number[] }
   slotRefusals?: number
@@ -636,8 +655,26 @@ async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict:
   // (The place a tap opened from a list, by its card's name: the recap names it when the page doesn't.)
   if (!idle && pressed && (state.venues?.list.some((v) => v.name === pressed) || result.opened)) state.placeOpened = pressed
   if (result.opened) {
-    state.openedLink = { url: result.opened, from: pressed }
-    state.log[state.log.length - 1].result = `the page tried to open ${result.opened} in a new tab, which the browser keeps the task out of: to open it here, go to link #${NEW_TAB_ID}`
+    // Decision 22 (round 146, the director's): the tap passed its class; a same-site address it opened in a new tab is
+    // opened here by the device at once, when a «go» to it passes the same checks (its address's words judged as a
+    // link's: never a payment or sign-in address). Another site's, or one those checks stop: a link the model may go to,
+    // labelled with the address's own words — never the pressed control's (Agoda: «€ 39 (opens in a new tab)» read as pay).
+    const words = addressWords(result.opened)
+    const now = await io.map({}).catch(() => null)
+    const opened = result.opened
+    const here = !!now && !!io.open && sameSite(hostOf(opened), hostOf(now.url)) && goFree(state, io, now, opened, words)
+    if (here) {
+      const went = await io.open!(opened).then(() => true, () => false)
+      if (went) await io.waitPage().catch(() => {})
+      state.openedLink = undefined
+      state.log[state.log.length - 1].result = went
+        ? `the page opened ${mapHref(opened, now!.url)} in a new tab; the device opened it here: the page is now ${mapHref(opened, now!.url)} — read it and go on`
+        : `the page tried to open ${mapHref(opened, now!.url)} in a new tab, and it couldn't be opened here`
+      if (went) result = { ...result, navigated: true }
+    } else {
+      state.openedLink = { url: opened, from: words }
+      state.log[state.log.length - 1].result = `the page tried to open ${opened} in a new tab, which the browser keeps the task out of: to open it here, go to link #${NEW_TAB_ID}`
+    }
   }
   // The page's world couldn't be watched and the tap did nothing: the browser likely blocked a new tab the agent's tap
   // can't open. The person taps it themselves; the device follows the tab it opens (background: onCreated).
@@ -645,6 +682,13 @@ async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict:
     state.log[state.log.length - 1].result = "nothing changed: the page may have tried to open a new tab, which the browser blocks for the agent's tap — the person taps it themselves"
     state.status = "self"
     state.pending = { call, verdict: { cls: "self", reason: "new_tab" }, target }
+  }
+  // Decision 27 (round 146): a day pressed inside the request's window shows no free time: the device presses the next
+  // offered days in the window itself (up to four), and says the first that shows times and which were empty; none, the
+  // page's nearest day beyond the window — the true question then passes.
+  if (!idle && result.ok && call.tool === "click" && pressed && state.plan?.booking && !result.opened) {
+    const walked = await walkEmptyDays(state, io, pressed)
+    if (walked) state.log[state.log.length - 1].result += `; ${walked}`
   }
   // The booking's last press went: what it booked is the days the page showed then (the «done» may leave them out).
   if (verdict.cls === "confirm" && verdict.reason === "submit" && result.ok && state.daysAtPress) state.bookedDays = state.daysAtPress
@@ -681,6 +725,37 @@ function mapHref(url: string, page: string): string {
 
 /** The map item the address a tap tried to open in a new tab stands as (the model goes to it like any link). */
 export const NEW_TAB_ID = "newtab"
+
+/** An address's own words, for a link that stands for it: its host and its path's and query's words, never digits or
+ *  ids alone («agoda.com hotel paris le marais checkin»). (Decision 22.) */
+export function addressWords(url: string, query = true): string {
+  try {
+    const u = new URL(url)
+    const host = u.hostname.toLowerCase().replace(/^www\./, "")
+    let tail = query ? `${u.pathname} ${[...u.searchParams.keys()].join(" ")}` : u.pathname
+    try {
+      tail = decodeURIComponent(tail)
+    } catch {
+      // (A malformed escape: the raw words.)
+    }
+    const words = tail.split(/[^\p{L}\p{N}]+/u).filter((w) => /\p{L}/u.test(w) && !/^[a-f0-9]{8,}$/i.test(w) && w.length <= 30)
+    return [host, ...words].join(" ").slice(0, 70)
+  } catch {
+    return "new tab"
+  }
+}
+
+/** A «go» to `url` on `map` passes its class here as any link would (decision 22's checks), by the address's words. */
+const ADDRESS_STOP = new Set(ADDRESS_STOP_WORDS.map((w) => w.toLowerCase()))
+function goFree(state: AgentState, io: RunnerIO, map: PageMap, url: string, words: string): boolean {
+  // (The path's words: a query's names are a page's settings — «checkout» a stay's last day, «order» a sort.)
+  if (addressWords(url, false).toLowerCase().split(" ").slice(1).some((w) => ADDRESS_STOP.has(w))) return false
+  const path = addressWords(url, false)
+  const item = { id: NEW_TAB_ID, role: "link", label: path.replace(/^\S+\s?/, "") || words, href: mapHref(url, map.url) } as MapItem
+  const m = { ...map, items: [...map.items.filter((i) => i.id !== NEW_TAB_ID), item] }
+  const v = classify({ tool: "go", id: NEW_TAB_ID, why: "" }, { map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) })
+  return v.cls === "free"
+}
 
 // The request pointing into the chat it came from, in the panel's languages: an ordinal, «that one», «the one you
 // suggested», «there» (a place the chat named). Without one, a place only the chat names isn't the person's.
@@ -1034,11 +1109,37 @@ async function serviceRowsOn(state: AgentState, io: RunnerIO, map: PageMap): Pro
       ? `the device looked through the whole page for «${terms[0]}»: ${rows.map((x) => `«${x.text.slice(0, 90)}» — its button #${x.id}`).join("; ")}. Press the one that fits (its own button) to go on; no need to read the page again`
       : `the device looked through the whole page for «${terms.slice(0, 3).join("», «")}»: no row names it.${near.length ? ` Its nearest rows: ${near.map((x) => `«${x.text.slice(0, 80)}»`).join("; ")}.` : found.groups.length ? ` The page's groups: ${found.groups.slice(0, 10).map((g) => `«${g.slice(0, 40)}»`).join(", ")}.` : ""} Don't choose another service yourself: ask the person now (ask_user) whether one of ${near.length ? "those rows" : "the page's services"} will do — those as the choices, and «none of these» in their language`
     if (!rows.length) state.serviceNone = { near: near.map((x) => x.text.slice(0, 80)) }
-    state.serviceRows = { page, items, line, service: true }
+    // (Decision 28c: the list's other venues whose lines name the service, after one question at most.)
+    const others = rows.length ? [] : (state.serviceVenues ?? []).filter((n) => !termFits(map.title ?? "", n))
+    state.serviceRows = { page, items, line: others.length ? `${line}. If the person has none of these, leave this place: the list's other places whose lines name «${terms[0]}» — ${others.slice(0, 4).map((n) => `«${n}»`).join(", ")}` : line, service: true }
     if (!state.refused) state.refused = line
     else state.noteNext = line
   }
   for (const it of state.serviceRows.items) if (!map.items.some((i) => i.id === it.id)) map.items.push(it)
+}
+
+/** Decision 28: why this venue isn't opened from this list yet, or null — (a) no line names the service and the list has
+ *  its own search or filter field: the service's name goes into it first; (b) other venues' lines name it and this one's
+ *  doesn't: one of those first. Once a page; the list's fitting venues are remembered (the line after a venue's page has
+ *  no match names them). */
+export function venueForService(state: AgentState, map: PageMap, item: MapItem): string | null {
+  const terms = serviceTerms(state)
+  // (A place the person chose — on the plan's card or in an answer — or the request named is theirs: never sent back.)
+  if (!terms.length || state.plan?.booking?.venue) return null
+  const list = venuesOn(map)
+  if (list.length < 3) return null
+  const cards = cardsOf(map)
+  const line = (v: Venue) => cards.get(v.url) ?? v.name
+  const fits = list.filter((v) => terms.some((t) => termFits(line(v), t)))
+  state.serviceVenues = fits.map((v) => v.name.slice(0, 60)).slice(0, 5)
+  const opened = list.find((v) => venueOf(item, map.url)?.url === v.url)
+  if (!opened || (state.serviceVenueNudged ?? []).includes(map.url)) return null
+  if (fits.some((v) => v.url === opened.url)) return null
+  state.serviceVenueNudged = [...(state.serviceVenueNudged ?? []), map.url].slice(-8)
+  if (fits.length) return `«${opened.name.slice(0, 60)}»'s line on this list doesn't name «${terms[0]}»; these do: ${fits.slice(0, 4).map((v) => `«${v.name.slice(0, 60)}»`).join(", ")} — open one of those first`
+  const box = map.items.find((i) => (i.role === "textbox" || i.role === "combobox") && !i.lock && (i.type === "search" || SEARCH_BOX.test(i.label)))
+  if (box) return `no place's line on this list names «${terms[0]}»: type «${terms[0]}» into the list's own search or filter #${box.id} "${box.label.slice(0, 60)}" first and search, then choose from what it shows`
+  return null
 }
 
 /** Decision 21 (round 145, the director's, after M1 15/24 against M0 11/24): the device's day refusals — a question
@@ -1120,9 +1221,9 @@ export function bookingDays(state: AgentState, map: PageMap): { date: string; da
   }
   if (showsDay(map, b.date)) return { date: b.date }
   if (replied.length) return { date: replied[0] }
-  if (state.picked?.date) return { date: state.picked.date }
-  // (A table left on the page's own day, another one set, while the strip merely offered the asked one.)
-  if (state.sawDate && !otherDaySet(map, b.date)) return { date: b.date }
+  // (Round 146's gate, the director: this check reads the day the page shows chosen, never the day the device last set —
+  // the device's own day counts only while the page shows it.)
+  if (state.picked?.date && showsDay(map, state.picked.date)) return { date: state.picked.date }
   return null
 }
 
@@ -1477,6 +1578,49 @@ function windowOfPlan(state: AgentState): { first: string; last: string } | null
   const b = state.plan?.booking
   return b && b.dayLast && b.dayLast > b.date && !DAY_KINDS.has(b.kind) ? { first: b.date, last: b.dayLast } : null
 }
+/** The free times a page shows inside the booking's hours (slots not greyed). */
+function freeTimesShown(map: PageMap, from: string, until: string): string[] {
+  return [...new Set(map.items.filter((i) => looksLikeSlot(i.label) && !greyedItem(i)).flatMap((i) => timesIn(i.label)))].filter((t) => t >= from && t <= until).sort()
+}
+
+const WALK_DAYS = 4
+/** Decision 27: the walk over the window's empty days after a day press, or null when it didn't apply. */
+async function walkEmptyDays(state: AgentState, io: RunnerIO, pressed: string): Promise<string | null> {
+  const b = state.plan!.booking!
+  const win = windowOfPlan(state)
+  const day = win ? dayOf(pressed, win.first) : null
+  if (!win || !day || day < win.first || day > win.last || state.walkedEmpty) return null
+  let map = await io.map({}).catch(() => null)
+  if (!map || freeTimesShown(map, b.from, b.until).length) return null
+  // (Only a page that answers a day with its times: one that shows no time controls at all yet isn't «empty».)
+  if (!map.items.some((i) => looksLikeSlot(i.label)) && !FULL_DAY.test(map.text)) return null
+  const empty = [day]
+  const ctx = (m: PageMap) => ({ map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(m.url)), policy: io.policy, booking: bookingPlan(state) })
+  for (let n = 0; n < WALK_DAYS; n++) {
+    const next = offeredDays(map, win.first).find((o) => o.date > empty[empty.length - 1] && o.date <= win.last)
+    if (!next) break
+    const c: ToolCall = { tool: "click", id: next.item.id, why: "", expect: { label: next.item.label, role: next.item.role } }
+    if (classify(c, ctx(map)).cls !== "free") break
+    const r = await io.act(c).catch(() => null)
+    if (!r?.ok) break
+    if (r.navigated) await io.waitPage().catch(() => {})
+    const now = await io.map({}).catch(() => null)
+    if (!now) break
+    map = now
+    const times = freeTimesShown(now, b.from, b.until)
+    if (times.length) {
+      state.lastDate = next.item.label
+      state.lastDateId = next.item.id
+      state.sawDate = true
+      return `${empty.map(dayWords).join(", ")} ${empty.length > 1 ? "show" : "shows"} no free time in the asked hours, so the device pressed the next days in the window itself: ${dayWords(next.date)} shows ${times.slice(0, 6).join(", ")} — it's the chosen day now`
+    }
+    empty.push(next.date)
+  }
+  state.walkedEmpty = true
+  const beyond = offeredDays(map, win.first).find((o) => o.date > win.last)
+  return `${empty.map(dayWords).join(", ")} show no free time in the asked hours (the device pressed them itself)${beyond ? `; the page's nearest day beyond the request's window is «${beyond.item.label}» (${dayWords(beyond.date)})` : ""}: ask the person (ask_user) with the page's real nearest options`
+}
+
 /** The days the page's day controls offer (not greyed), with their dates, earliest first. */
 export function offeredDays(map: PageMap, near: string): Array<{ date: string; item: MapItem }> {
   const out: Array<{ date: string; item: MapItem }> = []
@@ -1621,6 +1765,7 @@ export function recapOf(state: AgentState, map: PageMap, always = false): Recap 
   // «Booking: Fri, Dec 4 – Sun, Dec 6» with no place after the stay was opened from a script-opened card.)
   const subject = pageSubject(map)
   const place = (tried && state.venues?.list.find((v) => v.url === tried)?.name) || b.venue || (subject?.kind === "place" ? subject.name : "") || state.placeOpened || ""
+  const price = recapPrice(state, map)
   return {
     ...(place ? { place: place.slice(0, 80) } : {}),
     ...(p.date || b.date ? { date: p.date || b.date } : {}),
@@ -1632,8 +1777,42 @@ export function recapOf(state: AgentState, map: PageMap, always = false): Recap 
     ...(terms ? { terms: terms.slice(0, 220) } : {}),
     ...(state.bounced ? { again: { field: state.bounced.field.slice(0, 60), ...(state.staleFix?.to ? { to: state.staleFix.to.slice(0, 60) } : {}) } } : {}),
     ...(state.servicePressed ? { service: state.servicePressed.slice(0, 80) } : {}),
-    ...(state.serviceOK && state.serviceOffer ? { serviceOther: state.serviceOffer.asked.slice(0, 60) } : {})
+    ...(state.serviceOK && state.serviceOffer ? { serviceOther: state.serviceOffer.asked.slice(0, 60) } : {}),
+    ...(price ? { price } : {})
   }
+}
+
+/** Decision 24: the recap's price — the page's total when it shows one (the largest, after subtotals); else the first
+ *  per-night, per-person or per-unit amount with its count and the device's sum; else the page's one amount, its basis
+ *  unknown. Never two bases as one. */
+export function recapPrice(state: AgentState, map: PageMap): Recap["price"] | undefined {
+  const all = pricedIn(map.text ?? "")
+  if (!all.length) return undefined
+  const totals = all.filter((p) => p.basis === "total")
+  if (totals.length) {
+    const t = totals.reduce((a, b) => (b.value > a.value ? b : a))
+    return { amount: t.raw, basis: "total", ...(t.taxes ? { taxes: t.taxes } : {}), ...(t.count ? { count: t.count } : {}) }
+  }
+  const each = all.find((p) => p.basis === "night" || p.basis === "person" || p.basis === "unit")
+  if (each) {
+    const b = state.plan?.booking
+    const nights = state.stay?.in && state.stay.out ? Math.round((Date.parse(state.stay.out) - Date.parse(state.stay.in)) / 86_400_000) : b?.dateEnd ? Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000) : 0
+    const n = each.count ?? (each.basis === "night" ? nights : peopleSaid(state.request) ?? 0)
+    return { amount: each.raw, basis: each.basis, ...(each.taxes ? { taxes: each.taxes } : {}), ...(n > 1 ? { count: n, worked: withValue(each.raw, each.value * n) } : {}) }
+  }
+  return new Set(all.map((p) => p.value)).size === 1 ? { amount: all[0].raw, basis: "unknown" } : undefined
+}
+
+/** An amount as the page writes it with another value in its place, in the page's own grouping («3 900 ₽» → «7 800 ₽»). */
+export function withValue(raw: string, v: number): string {
+  const num = /\d[\d\s\u00a0\u202f.,']*\d|\d/.exec(raw)
+  if (!num) return raw
+  const sep = /\d[\s\u00a0\u202f]\d{3}(?!\d)/.test(num[0]) ? " " : /\d,\d{3}(?!\d)/.test(num[0]) ? "," : /\d\.\d{3}(?!\d)/.test(num[0]) ? "." : ""
+  const dec = sep === "," ? "." : sep === "." ? "," : /,\d{1,2}$/.test(num[0]) ? "," : "."
+  const whole = Math.trunc(v)
+  const cents = Math.round((v - whole) * 100)
+  const grouped = sep ? String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, sep) : String(whole)
+  return raw.replace(num[0], cents ? `${grouped}${dec}${String(cents).padStart(2, "0")}` : grouped)
 }
 
 /** A date field on the page (a widget's own setting) whose value is another day than the asked one, or null. */
@@ -1803,6 +1982,33 @@ async function slotRefusal(state: AgentState, io: RunnerIO, call: ToolCall, labe
 }
 
 /** Decision 20: a time across the request's stated bound («after 18:00»: 17:30), said to the model; null inside it. */
+/** Decision 24: the booking's press against the person's price limit — refused when every amount of the limit's basis
+ *  (and currency) on the page is over it, or, once, when the page shows none of its basis (the device names what it
+ *  found). Any answer of the person's after the refusal approves the press. */
+export function limitWhy(state: AgentState, map: PageMap): { why: string; rule: AgentRule } | null {
+  const b = state.plan?.booking
+  if (!b?.priceMax) return null
+  const answered = (state.replies?.length ?? 0) > (state.limitAt ?? -1) && state.limitAt !== undefined
+  if (answered) return null
+  const basis: Basis = b.priceBasis ?? "unknown"
+  const cur = (b.priceCur ?? "").toLowerCase().replace(/\s/g, "")
+  const curOf = (raw: string) => raw.replace(/[\d\s\u00a0\u202f.,']/g, "").toLowerCase()
+  const all = pricedIn(map.text ?? "")
+  const same = all.filter((p) => p.basis === basis && (!cur || curOf(p.raw) === cur || curOf(p.raw).includes(cur) || cur.includes(curOf(p.raw))))
+  const limit = `${b.priceCur ?? ""}${b.priceMax} ${basisWords(basis)}`.trim()
+  if (same.length) {
+    if (same.some((p) => p.value <= b.priceMax!)) return null
+    state.limitAt = state.replies?.length ?? 0
+    const shown = same.slice(0, 2).map((p) => `${p.raw} ${basisWords(p.basis)}`).join(", ")
+    return { rule: "price_limit", why: `the page's price, ${shown}, is over the person's limit (${limit}): no booking's press — ask them (ask_user: the price as the page shows it, its basis, and their limit), or choose another that fits, or end with what you found` }
+  }
+  if (!all.length || state.limitAsked) return null
+  state.limitAsked = true
+  state.limitAt = state.replies?.length ?? 0
+  const found = all.slice(0, 3).map((p) => `${p.raw} ${basisWords(p.basis)}`).join(", ")
+  return { rule: "price_basis", why: `the person's limit is ${limit}, and the page shows no amount of that basis — it shows ${found}${basesIn(map.text ?? "").length > 1 ? " (different bases: never compare or add them)" : ""}: no booking's press yet — ask the person once whether it fits their limit (ask_user, the page's amounts with their bases as shown), never work it out against the limit yourself` }
+}
+
 export function boundWhy(b: PlanBooking, time: string): string | null {
   if (b.notBefore && time < b.notBefore) return `${time} is outside the time the request states (not before ${b.notBefore}): choose a slot at ${b.notBefore} or later, or ask with the page's nearest real slots`
   if (b.notAfter && time > b.notAfter) return `${time} is outside the time the request states (not after ${b.notAfter}): choose a slot at ${b.notAfter} or earlier, or ask with the page's nearest real slots`
@@ -1898,7 +2104,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     if (state.openedLink && !state.openedLink.page) state.openedLink.page = map.url
     // (Never a stale one: the check and the open go by the same address.)
     map = { ...map, items: map.items.filter((i) => i.id !== NEW_TAB_ID) }
-    if (state.openedLink) map.items.push({ id: NEW_TAB_ID, role: "link", label: `${state.openedLink.from || "new tab"} (opens in a new tab)`.slice(0, 80), href: mapHref(state.openedLink.url, map.url) } as MapItem)
+    if (state.openedLink) map.items.push({ id: NEW_TAB_ID, role: "link", label: `${state.openedLink.from || addressWords(state.openedLink.url)} (opens in a new tab)`.slice(0, 90), href: mapHref(state.openedLink.url, map.url) } as MapItem)
     checkDayLine(state, map)
     noteVenues(state, map)
     // A layer over the page that isn't the task (rewards, a newsletter, the site's app, notifications, location): closed
@@ -2148,7 +2354,8 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     const winNow = call.tool === "ask_user" && !details && state.plan?.approved && !state.windowAsked ? windowOfPlan(state) : null
     const offeredNow = winNow ? offeredDays(map, winNow.first) : []
     const askDays = winNow ? daysInText(`${call.question ?? ""} ${(call.choices ?? []).join(" ")}`, winNow.first) : []
-    const windowTrue = !!winNow && state.sawDate === true && !offeredNow.some((o) => o.date >= winNow.first && o.date <= winNow.last) && offeredNow.some((o) => o.date > winNow.last && askDays.includes(o.date))
+    // (Decision 27: the device walked the window's days and none showed a free time: the question is a true one too.)
+    const windowTrue = !!winNow && ((state.sawDate === true && !offeredNow.some((o) => o.date >= winNow.first && o.date <= winNow.last) && offeredNow.some((o) => o.date > winNow.last && askDays.includes(o.date))) || state.walkedEmpty === true)
     if (windowTrue) state.windowAsked = true
     const greyDay = !windowTrue && call.tool === "ask_user" && !details && state.plan?.approved && state.plan.booking?.date && !state.sawDate && !state.pressedTarget
       ? dayItems(map, state.plan.booking.date).find(greyedItem)
@@ -2345,6 +2552,16 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       state.refused = unsearched
       continue
     }
+    // Decision 28 (round 146): a venue opened from a list when the plan names a service — the list's own search or filter
+    // takes the service's name first when none of its lines names it; a venue whose line names the service goes before
+    // one whose line doesn't. Once a page each, a refusal naming what to do; the list's fitting venues are kept for (c).
+    const venueWhy = seenItem && (call.tool === "click" || call.tool === "go") && call.id !== NEW_TAB_ID ? venueForService(state, map, seenItem) : null
+    if (venueWhy) {
+      rule(state, "service_venue")
+      state.log.push({ call, target: target ?? undefined, result: `refused: ${venueWhy}` })
+      state.refused = venueWhy
+      continue
+    }
     // A place that doesn't fit the request or the rules (a French restaurant for «Italian») isn't opened.
     // Dates (124, the owner on a salon booking site: 11 steps re-pressing «Sat, Dec 26» that the page showed greyed): a day or a
     // slot the page shows as unavailable is never pressed (when the whole strip is greyed, one may be tapped once to
@@ -2536,12 +2753,47 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
         state.refused = why
         continue
       }
+      // (Decision 24: a price limit the person gave, checked only against the page's amounts of its basis; no such amount
+      // on the page — the device says which it found and asks once. An answer of the person's after it approves it.)
+      const over = limitWhy(state, map)
+      if (over?.rule === "price_limit") {
+        rule(state, "price_limit")
+        state.log.push({ call, target: target ?? undefined, result: `refused: ${over.why}` })
+        state.refused = over.why
+        continue
+      }
+      if (over) {
+        rule(state, "price_basis")
+        state.log.push({ call, target: target ?? undefined, result: `refused: ${over.why}` })
+        state.refused = over.why
+        continue
+      }
       const entering = !!seenItem && entryPress(seenItem) && !dateControlShown(map)
+      // (Decision 25: the page shows other days than the booking's: the device sets them again itself, once — the
+      // address first, then the controls — and reads the page; only then does the model hear what it shows.)
+      const wrongDays = !entering && !state.datesRepaired && lastPressPage(map) && unsetDays(state, map) ? otherShown(map, state.plan.booking.date, state.plan.booking.dateEnd) ?? (otherDaySet(map, state.plan.booking.date) ? "another day marked chosen" : null) : null
+      let repairNote = ""
+      if (wrongDays) {
+        state.datesRepaired = true
+        const bk = state.plan.booking
+        const went = await datesStep(state, io, map, { tool: "set_dates", why: "", date: bk.date }, true)
+        const now = await io.map({}).catch(() => null)
+        const asked = `${dayWords(bk.date)}${bk.dateEnd ? ` to ${dayWords(bk.dateEnd)}` : ""}`
+        if (now && bookingDays(state, now)) {
+          const why = `the page showed other days (${wrongDays}) than the booking's (${asked}), so the device set them again itself (${(went?.line ?? "").slice(0, 160)}); the page now shows the asked days: read it and press the booking's step again`
+          rule(state, "days_unset")
+          state.log.push({ call, target: target ?? undefined, result: `refused: ${why}` })
+          state.refused = why
+          continue
+        }
+        // (Still other days: the usual refusal, with both sets of days — the question to the person passes.)
+        repairNote = `the page shows ${(now ? otherShown(now, bk.date, bk.dateEnd) : null) ?? wrongDays}, the booking's days are ${asked}; the device set them again once and the page doesn't keep them — ask the person with both (ask_user)`
+      }
       const unset0 = entering ? null : unsetDays(state, map)
       const unset = unset0 && !lastPressPage(map) && dayNote(state, io, "days_unset", unset0) ? null : unset0
       if (unset) {
         rule(state, "days_unset")
-        state.log.push({ call, target: target ?? undefined, result: `refused: ${unset}` })
+        state.log.push({ call, target: target ?? undefined, result: `refused: ${unset}${repairNote ? `; ${repairNote}` : ""}` })
         state.refused = unset
         state.dateRefusals = (state.dateRefusals ?? 0) + 1
         if (state.dateRefusals >= 3) {
@@ -2849,8 +3101,33 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
     },
     stopped: async () => !!(await io.isStopped?.().catch(() => false))
   }
-  const r = await setDates({ date: from, end: nights ? addDays(from, nights) : undefined, last, from: b.from, until: b.until, byDays: DAY_KINDS.has(b.kind) }, dio)
+  const ask = (day: string) => ({ date: day, end: nights ? addDays(day, nights) : undefined, last, from: b.from, until: b.until, byDays: DAY_KINDS.has(b.kind) })
+  // Decision 26: the page's own address first, when it carries the days; then its controls.
+  let r = (await addressStep(state, io, map, from, nights ? addDays(from, nights) : undefined)) ?? (await setDates(ask(from), dio))
+  // Decision 25: set, but the page's own date field or address shows other days: the device sets them again, once
+  // (the address first, then the controls with decision 17's apply), and reads the page before saying what it shows.
+  if (!r.fallback && !r.stopped && r.landed && !state.datesRepaired) {
+    const endNow = nights ? addDays(r.landed, nights) : undefined
+    const after = await io.map({}).catch(() => null)
+    const wrong = after ? otherShown(after, r.landed, endNow) : null
+    if (after && wrong) {
+      state.datesRepaired = true
+      const again = (await addressStep(state, io, after, r.landed, endNow)) ?? (await setDates(ask(r.landed), dio))
+      const now = await io.map({}).catch(() => null)
+      const still = now ? otherShown(now, r.landed, endNow) : null
+      const asked = `${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""}`
+      r = { ...again, full: [...r.full, ...again.full], landed: again.landed ?? r.landed, line: `${r.line}; the page showed other days (${wrong}), so the device set them again: ${again.line}${still ? `; it still shows ${still}, not ${asked} — don't press the booking's last step: tell the person both (ask_user)` : ""}` }
+    }
+  }
   if (r.fallback) state.datesNone = [...(state.datesNone ?? []), page].slice(-12)
+  // (Round 146's gate, the director: after any change of dates the device made — the address, the controls, the repair,
+  // the walk over empty days — it reads the page's controls; a day the page doesn't show set is said not confirmed.)
+  if (r.landed && !r.stopped) {
+    const endNow = nights ? addDays(r.landed, nights) : undefined
+    const seen = await io.map({}).catch(() => null)
+    const ok = !!seen && showsDay(seen, r.landed) && (!endNow || showsDay(seen, endNow))
+    r = { ...r, line: `${r.line}; ${ok ? `the page shows ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set` : `not confirmed: the page doesn't show ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set — the booking's step isn't pressed until it does`}` }
+  }
   if (r.landed) {
     state.sawDate = true
     state.picked = { date: r.landed }
@@ -2862,6 +3139,42 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   state.lines.push(line({ ...call, date: r.landed ?? from }, { cls: "free", reason: "dates" }, null, !r.fallback && !r.stopped, moved || undefined))
   if (r.stopped) state.status = "stopped"
   return r
+}
+
+/** Decision 26: the dates set through the page's own address (its values recognised by value), on a page that shows
+ *  or searches, through the same checks as any «go»; then the page's controls must show them, or the site goes back to
+ *  its controls for the rest of the task. Null: not this way. */
+async function addressStep(state: AgentState, io: RunnerIO, map: PageMap, date: string, end: string | undefined): Promise<DatesResult | null> {
+  if (!io.open) return null
+  const site = siteOfHost(hostOf(map.url))
+  if (state.addressOff?.includes(site) || !addressPage(map, detailsForm(map))) return null
+  const nights = end ? Math.round((Date.parse(end) - Date.parse(date)) / 86_400_000) : undefined
+  const ch = addressWithDates(map, { date, end, nights, people: peopleSaid(state.request) ?? state.ruleParty })
+  if (!ch || !sameSite(hostOf(ch.url), hostOf(map.url)) || !goFree(state, io, map, ch.url, addressWords(ch.url))) return null
+  const went = await io.open(ch.url).then(() => true, () => false)
+  if (went) await io.waitPage().catch(() => {})
+  const after = went ? await io.map({}).catch(() => null) : null
+  if (!after || !showsDay(after, date) || (end && !showsDay(after, end)) || otherShown(after, date, end)) {
+    state.addressOff = [...(state.addressOff ?? []), site]
+    return null
+  }
+  return { line: `the device set the dates through the page's own address (${ch.changed.join("; ")}): the page now shows ${dayWords(date)}${end ? ` to ${dayWords(end)}` : ""}`, landed: date, full: [], presses: 0 }
+}
+
+/** Other days than these on the page: a date field's value (widgetDay), or the dates its address carries. */
+export function otherShown(map: PageMap, date: string, end?: string): string | null {
+  const field = widgetDay(map, date, end)
+  if (field) return `«${field.label || "date"}» shows ${field.value}`
+  let days: string[] = []
+  try {
+    days = [...new URL(map.url).searchParams.values()].flatMap((v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? [v] : /^20\d{6}$/.test(v) ? [`${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6)}`] : []))
+  } catch {
+    return null
+  }
+  // (Round 146's gate: an address day counts only when the page shows it set too — a list of full days or a filter's
+  // date in the address isn't the page's chosen day.)
+  const off = days.filter((d) => d !== date && d !== end && showsDay(map, d))
+  return off.length && !days.includes(date) ? `the page's address carries ${off.slice(0, 2).join(", ")}` : null
 }
 
 /** The page as set_dates remembers it: origin and path. */
@@ -3156,7 +3469,8 @@ export async function answer(state: AgentState, io: RunnerIO, a: Answer, chosen?
   } else {
     // (19g: no to another service's row — the question with the page's nearest rows, or the task's honest end.)
     const otherNo = verdict.reason === "service_other" && pending.serviceOther
-    state.log.push({ call, target: target ?? undefined, result: otherNo ? `the person said no to «${pending.serviceOther!.row.slice(0, 60)}» instead of «${pending.serviceOther!.asked.slice(0, 40)}»: book no other service; ask them which one will do (ask_user, the page's nearest rows and «none of these»), or end with what you found` : "the person said no" })
+    const elsewhere = otherNo ? (state.serviceVenues ?? []).slice(0, 4) : []
+    state.log.push({ call, target: target ?? undefined, result: otherNo ? `the person said no to «${pending.serviceOther!.row.slice(0, 60)}» instead of «${pending.serviceOther!.asked.slice(0, 40)}»: book no other service; ${elsewhere.length ? `leave this place — the list's places whose lines name it: ${elsewhere.map((n) => `«${n}»`).join(", ")} (open one of those)` : "ask them which one will do (ask_user, the page's nearest rows and «none of these»), or end with what you found"}` : "the person said no" })
     if (otherNo) state.serviceNone = { near: state.serviceNone?.near ?? [], asked: false }
     state.lines.push(line(call, verdict, target, false))
   }

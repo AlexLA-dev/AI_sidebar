@@ -4037,6 +4037,33 @@
  "gAgentRequest": {
   "message": "столик на двоих завтра в 19:00"
  },
+ "agentRecapPriceTotal": {
+  "message": "Цена за весь срок или заказ, как на странице: {0}"
+ },
+ "agentRecapPriceEach": {
+  "message": "Цена: {0}"
+ },
+ "agentRecapPriceWorked": {
+  "message": "Цена: {0} × {1} = {2} — посчитано ContextFlow, это не итог страницы"
+ },
+ "agentRecapPriceUnknown": {
+  "message": "Цена: {0} (страница не пишет, за что)"
+ },
+ "agentBasisNight": {
+  "message": "за ночь"
+ },
+ "agentBasisPerson": {
+  "message": "с человека"
+ },
+ "agentBasisUnit": {
+  "message": "за штуку"
+ },
+ "agentTaxIn": {
+  "message": "с налогами"
+ },
+ "agentTaxOut": {
+  "message": "без налогов"
+ },
  "tip_4cf1b54b00": {
   "message": "Советы"
  },

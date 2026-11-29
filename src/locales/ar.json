@@ -1376,5 +1376,14 @@
   "limitCardTitleBack": "عادت إجاباتك المجانية",
   "gAgentTitle": "يحجز لك مباشرةً في الصفحة",
   "gAgentLine": "يختار ContextFlow الوقت، ويملأ اسمك وبيانات التواصل من «بياناتي» ثم يحجز. الدفع وتسجيل الدخول يبقيان لك، و«إيقاف» موجود دائمًا.",
-  "gAgentRequest": "طاولة لشخصين غدًا الساعة 7 مساءً"
+  "gAgentRequest": "طاولة لشخصين غدًا الساعة 7 مساءً",
+  "agentRecapPriceTotal": "السعر للإقامة أو الطلب كاملًا كما تعرضه الصفحة: {0}",
+  "agentRecapPriceEach": "السعر: {0}",
+  "agentRecapPriceWorked": "السعر: {0} × {1} = {2} — حسبه ContextFlow، وليس إجمالي الصفحة",
+  "agentRecapPriceUnknown": "السعر: {0} (لا تذكر الصفحة على أي أساس)",
+  "agentBasisNight": "لليلة",
+  "agentBasisPerson": "للشخص",
+  "agentBasisUnit": "للقطعة",
+  "agentTaxIn": "شامل الضرائب",
+  "agentTaxOut": "غير شامل الضرائب"
 }

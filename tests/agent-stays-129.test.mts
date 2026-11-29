@@ -82,19 +82,19 @@ test("3: in a run, the open is sent back once, then goes", async () => {
   assert.equal(x.acted.length, 1, "the second time it goes")
 })
 
-test("5: a card that opens its stay in a new tab by script: the address is a link here, gone to with the usual checks", async () => {
+test("5 (decision 22): a card that opens its stay in a new tab by script, on this site: the device opens it here at once", async () => {
   const searched = LIST("https://stays.example/stays?city=Limassol&in=2026-12-04&out=2026-12-06", "Stays in Limassol", ["2026-12-04", "2026-12-06"])
   const x = io(
-    [step({ tool: "click", id: "6", why: "Opening Harbour View Suites" }, "free", "click"), step({ tool: "go", id: NEW_TAB_ID, why: "Opening it here" }, "free", "click"), step({ tool: "done", summary: "stopped" }, "free", "read")],
+    [step({ tool: "click", id: "6", why: "Opening Harbour View Suites" }, "free", "click"), step({ tool: "done", summary: "stopped" }, "free", "read")],
     [searched],
     [{ ok: true, note: "the page tried to open another page in a new tab", opened: "https://stays.example/stay?id=0&in=2026-12-04&out=2026-12-06" }]
   )
   const after = await drive(stay(), x)
-  assert.match(x.asked[1].log.at(-1).result, /tried to open https:\/\/stays\.example\/stay\?id=0.* go to link #newtab/)
-  assert.ok(x.asked[1].map.items.some((i: { id: string; href?: string }) => i.id === NEW_TAB_ID && /stay\?id=0/.test(i.href ?? "")), "the model sees it as a link")
-  assert.deepEqual(x.opened, ["https://stays.example/stay?id=0&in=2026-12-04&out=2026-12-06"], "opened in this tab")
+  assert.match(x.asked[1].log.at(-1).result, /the device opened it here: the page is now \/stay\?id=0/)
+  assert.ok(!x.asked[1].map.items.some((i: { id: string }) => i.id === NEW_TAB_ID), "no link for the model to choose")
+  assert.deepEqual(x.opened, ["https://stays.example/stay?id=0&in=2026-12-04&out=2026-12-06"], "opened in this tab, in the tap's own step")
   assert.equal(after.openedLink, undefined)
-  // Another site's address goes through the device's own check like any «go»: a confirm, never free.
+  // Another site's address is a link the model may go to, through the device's own check like any «go»: a confirm, never free.
   const other = io(
     [step({ tool: "click", id: "6", why: "Opening" }, "free", "click"), step({ tool: "go", id: NEW_TAB_ID, why: "Opening it here" }, "free", "click")],
     [searched],

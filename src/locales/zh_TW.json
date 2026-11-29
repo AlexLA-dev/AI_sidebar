@@ -1376,5 +1376,14 @@
   "limitCardTitleBack": "免費回答已恢復",
   "gAgentTitle": "直接在頁面上幫你預訂",
   "gAgentLine": "ContextFlow 會挑好時間，從「我的資料」填入你的姓名和聯絡方式，然後完成預訂。付款和登入仍由你自己來，「停止」隨時都在。",
-  "gAgentRequest": "訂明天晚上 7 點的兩人座位"
+  "gAgentRequest": "訂明天晚上 7 點的兩人座位",
+  "agentRecapPriceTotal": "整個住宿或訂單的價格（依頁面顯示）：{0}",
+  "agentRecapPriceEach": "價格：{0}",
+  "agentRecapPriceWorked": "價格：{0} × {1} = {2}（由 ContextFlow 計算，不是頁面的總價）",
+  "agentRecapPriceUnknown": "價格：{0}（頁面未說明以什麼計）",
+  "agentBasisNight": "每晚",
+  "agentBasisPerson": "每人",
+  "agentBasisUnit": "每件",
+  "agentTaxIn": "含稅",
+  "agentTaxOut": "不含稅"
 }

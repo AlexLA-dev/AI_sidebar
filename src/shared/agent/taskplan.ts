@@ -10,6 +10,7 @@ import { classify, itemById, type StepContext } from "./classify.ts"
 import { normalize, wordKind } from "./match.ts"
 import { keyOfAutocomplete } from "./formdata.ts"
 import { amountOf, amounts } from "./money.ts"
+import { pricedIn, sameBasis, type Basis } from "./basis.ts"
 import { hostOf, sameSite, siteOfHost } from "./sites.ts"
 import type { MapItem, PageMap, StepVerdict, ToolCall } from "./types.ts"
 
@@ -165,6 +166,12 @@ export interface PlanBooking {
   // cross it (bookingOf clamps from/until to it); the rules widen a window only on the side the request left open.
   notBefore?: string
   notAfter?: string
+  // Decision 24 (round 146): a price limit the request states, with its basis as the request says it («up to €100 a
+  // night» → 100, night; «under €300 in all» → 300, total). Checked only against the page's amounts of that basis.
+  priceMax?: number
+  priceBasis?: "night" | "person" | "unit" | "total"
+  // The limit's currency as the request writes it («€», «₽», «USD»), "" when it names none.
+  priceCur?: string
   // Which place or who gives it matters to the person, so they choose it (a doctor, a tutor, a stylist, a hotel for a
   // trip); false: any one fits and the rules choose (any parking spot, any table at «any Italian», any yoga class then).
   personal?: boolean
@@ -233,6 +240,9 @@ export const PLAN_SCHEMA = {
         at: { type: "string" },
         notBefore: { type: "string" },
         notAfter: { type: "string" },
+        priceMax: { type: "number" },
+        priceBasis: { type: "string", enum: ["night", "person", "unit", "total", ""] },
+        priceCur: { type: "string" },
         personal: { type: "boolean" },
         from: { type: "string" },
         until: { type: "string" },
@@ -247,7 +257,7 @@ export const PLAN_SCHEMA = {
         specialistNamed: { type: "string" },
         serviceNamed: { type: "string" }
       },
-      required: ["kind", "date", "dateEnd", "window", "windowDays", "windowEnd", "at", "notBefore", "notAfter", "personal", "from", "until", "minutes", "tz", "venue", "match", "area", "contacts", "specialists", "services", "specialistNamed", "serviceNamed"],
+      required: ["kind", "date", "dateEnd", "window", "windowDays", "windowEnd", "at", "notBefore", "notAfter", "priceMax", "priceBasis", "priceCur", "personal", "from", "until", "minutes", "tz", "venue", "match", "area", "contacts", "specialists", "services", "specialistNamed", "serviceNamed"],
       additionalProperties: false
     }
   },
@@ -315,11 +325,15 @@ function bookingOf(v: unknown): PlanBooking | null {
   const specialistNamed = s(b.specialistNamed, 60)
   const serviceNamed = s(b.serviceNamed, 60)
   const at = time(b.at)
+  // (Decision 24: a limit with its basis; none when the number isn't a positive price.)
+  const priceMax = typeof b.priceMax === "number" && Number.isFinite(b.priceMax) && b.priceMax > 0 ? Math.round(b.priceMax * 100) / 100 : 0
+  const priceBasis = ["night", "person", "unit", "total"].includes(s(b.priceBasis, 8)) ? (s(b.priceBasis, 8) as "night" | "person" | "unit" | "total") : undefined
+  const priceCur = s(b.priceCur, 6)
   // (Decision 20: a stated bound is hard — the window the plan wrote is clamped to it, never crossing it.)
   const notBefore = time(b.notBefore)
   const notAfter = time(b.notAfter) && (!notBefore || time(b.notAfter) >= notBefore) ? time(b.notAfter) : ""
   const win = clampWindow(time(b.from) || "08:00", time(b.until) || "21:00", notBefore, notAfter)
-  return { kind, date, ...(dateEnd ? { dateEnd } : {}), ...(window !== "none" ? { window } : {}), ...(window === "next_days" && windowDays > 1 ? { windowDays } : {}), ...(window === "range" ? { windowEnd } : {}), ...(at ? { at } : {}), ...(notBefore ? { notBefore } : {}), ...(notAfter ? { notAfter } : {}), personal, from: win.from, until: win.until, minutes, ...(tz && validZone(tz) ? { tz } : {}), ...(venue ? { venue } : {}), ...(match.length ? { match } : {}), ...(area.length ? { area } : {}), ...(contacts.length ? { contacts } : {}), ...(specialists.length ? { specialists } : {}), ...(services.length ? { services } : {}), ...(specialistNamed ? { specialistNamed } : {}), ...(serviceNamed ? { serviceNamed } : {}) }
+  return { kind, date, ...(dateEnd ? { dateEnd } : {}), ...(window !== "none" ? { window } : {}), ...(window === "next_days" && windowDays > 1 ? { windowDays } : {}), ...(window === "range" ? { windowEnd } : {}), ...(at ? { at } : {}), ...(notBefore ? { notBefore } : {}), ...(notAfter ? { notAfter } : {}), ...(priceMax ? { priceMax, ...(priceBasis ? { priceBasis } : {}), ...(priceCur ? { priceCur } : {}) } : {}), personal, from: win.from, until: win.until, minutes, ...(tz && validZone(tz) ? { tz } : {}), ...(venue ? { venue } : {}), ...(match.length ? { match } : {}), ...(area.length ? { area } : {}), ...(contacts.length ? { contacts } : {}), ...(specialists.length ? { specialists } : {}), ...(services.length ? { services } : {}), ...(specialistNamed ? { specialistNamed } : {}), ...(serviceNamed ? { serviceNamed } : {}) }
 }
 
 /** Decision 20: a window clamped to the request's stated bounds; a window wholly on the wrong side keeps its length
@@ -523,18 +537,30 @@ export { amountOf, amounts } from "./money.ts"
  * saw (nor the plan's price times a small quantity, as a cart total is). No amounts on the page: nothing to compare.
  */
 export function priceChanged(plan: TaskPlan, map: PageMap, near = ""): string | null {
-  const picked = plan.prices.flatMap((p) => amounts(p).length ? amounts(p) : [amountOf(p.replace(/[^\d.,\s]/g, "").trim())].filter((x): x is number => x !== null))
+  // (Decision 24: each with its basis — a page's amount is compared only with the plan's of the same basis, or where
+  // either basis is unknown; a few of one only then, as a cart's total is.)
+  const picked = plan.prices.flatMap((p) => {
+    const pr = pricedIn(p)
+    if (pr.length) return pr.map((x) => ({ v: x.value, b: x.basis }))
+    const v = amountOf(p.replace(/[^\d.,\s]/g, "").trim())
+    return v === null ? [] : [{ v, b: "unknown" as Basis }]
+  })
   if (!picked.length) return null
-  const seen = [...picked, ...(plan.seen ?? [])]
-  const fit = (v: number) => seen.some((p) => [1, 2, 3, 4, 5, 6].some((q) => Math.abs(v - p * q) < 0.011))
+  const seen = [...picked, ...(plan.seen ?? []).map((v) => ({ v, b: "unknown" as Basis }))]
+  const fit = (v: number, b: Basis) => seen.some((p) => sameBasis(p.b, b) && (p.b === b && b !== "unknown" ? [1] : [1, 2, 3, 4, 5, 6]).some((q) => Math.abs(v - p.v * q) < 0.011))
+  const text = `${near}\n${map.text}`
+  const based = pricedIn(text)
+  const basisOf = (v: number): Basis => based.find((x) => Math.abs(x.value - v) < 0.011)?.basis ?? "unknown"
+  // An amount of a known basis no plan price shares can't be compared: it isn't counted as changed.
+  const comparable = (v: number, b: Basis) => b === "unknown" || seen.some((p) => sameBasis(p.b, b))
   // The whole page's amounts when the device has them: changed when one is new (not at plan time, nor a few of one).
   if (map.money) {
-    const fresh = map.money.filter((v) => !fit(v))
+    const fresh = map.money.filter((v) => comparable(v, basisOf(v)) && !fit(v, basisOf(v)))
     return fresh.length ? plan.prices[0] : null
   }
-  const now = amounts(`${near}\n${map.text}`)
+  const now = based.filter((x) => comparable(x.value, x.basis))
   if (!now.length) return null
-  return now.some(fit) ? null : plan.prices[0]
+  return now.some((x) => fit(x.value, x.basis)) ? null : plan.prices[0]
 }
 
 // ------------------------------------------------------------ coverage

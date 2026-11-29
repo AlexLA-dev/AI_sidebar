@@ -1376,5 +1376,14 @@
   "limitCardTitleBack": "無料回答が戻りました",
   "gAgentTitle": "ページ上でそのまま、代わりに予約します",
   "gAgentLine": "ContextFlow が時間を選び、「自分の情報」から名前と連絡先を入力して予約します。支払いとサインインはご自身で行い、「停止」はいつでも押せます。",
-  "gAgentRequest": "明日19時に2名で席を予約して"
+  "gAgentRequest": "明日19時に2名で席を予約して",
+  "agentRecapPriceTotal": "滞在全体・注文全体の料金（ページの表示どおり）：{0}",
+  "agentRecapPriceEach": "料金：{0}",
+  "agentRecapPriceWorked": "料金：{0} × {1} = {2}（ContextFlowの計算で、ページの合計ではありません）",
+  "agentRecapPriceUnknown": "料金：{0}（何あたりかはページに書かれていません）",
+  "agentBasisNight": "1泊あたり",
+  "agentBasisPerson": "1名あたり",
+  "agentBasisUnit": "1点あたり",
+  "agentTaxIn": "税込",
+  "agentTaxOut": "税抜"
 }

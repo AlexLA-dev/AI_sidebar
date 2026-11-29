@@ -4037,6 +4037,33 @@
  "gAgentRequest": {
   "message": "un tavolo per due domani alle 19"
  },
+ "agentRecapPriceTotal": {
+  "message": "Prezzo per tutto il soggiorno o l'ordine, come lo mostra la pagina: {0}"
+ },
+ "agentRecapPriceEach": {
+  "message": "Prezzo: {0}"
+ },
+ "agentRecapPriceWorked": {
+  "message": "Prezzo: {0} × {1} = {2}, calcolato da ContextFlow, non è il totale della pagina"
+ },
+ "agentRecapPriceUnknown": {
+  "message": "Prezzo: {0} (la pagina non dice per cosa)"
+ },
+ "agentBasisNight": {
+  "message": "a notte"
+ },
+ "agentBasisPerson": {
+  "message": "a persona"
+ },
+ "agentBasisUnit": {
+  "message": "cadauno"
+ },
+ "agentTaxIn": {
+  "message": "tasse incluse"
+ },
+ "agentTaxOut": {
+  "message": "tasse escluse"
+ },
  "tip_4cf1b54b00": {
   "message": "Suggerimenti"
  },

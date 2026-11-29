@@ -1376,5 +1376,14 @@
   "limitCardTitleBack": "Gratis-Antworten sind wieder da",
   "gAgentTitle": "Es bucht für dich, direkt auf der Seite",
   "gAgentLine": "ContextFlow wählt die Uhrzeit, trägt deinen Namen und deine Kontaktdaten aus „Meine Daten“ ein und bucht. Bezahlen und Anmelden übernimmst du selbst, und „Stopp“ ist immer da.",
-  "gAgentRequest": "einen Tisch für zwei morgen um 19 Uhr"
+  "gAgentRequest": "einen Tisch für zwei morgen um 19 Uhr",
+  "agentRecapPriceTotal": "Preis für den ganzen Aufenthalt oder die Bestellung, wie die Seite ihn zeigt: {0}",
+  "agentRecapPriceEach": "Preis: {0}",
+  "agentRecapPriceWorked": "Preis: {0} × {1} = {2} – von ContextFlow berechnet, nicht der Gesamtpreis der Seite",
+  "agentRecapPriceUnknown": "Preis: {0} (die Seite sagt nicht, wofür)",
+  "agentBasisNight": "pro Nacht",
+  "agentBasisPerson": "pro Person",
+  "agentBasisUnit": "pro Stück",
+  "agentTaxIn": "inkl. Steuern",
+  "agentTaxOut": "zzgl. Steuern"
 }

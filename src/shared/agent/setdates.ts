@@ -60,7 +60,7 @@ const NEXT = /(next month|next|›|»|→|>|следующ|далее|насту
 // A control that opens the dates: its words name the dates or the check-in.
 const OPENS = /(date|dates|check-?in|check-?out|arrival|when|calendar|fecha|llegada|entrada|date d|arrivée|datum|anreise|data|arrivo|chegada|дата|даты|заезд|когда|календар|tarih|giriş|日付|チェックイン|日程|날짜|체크인|日期|入住|التاريخ|الوصول|ngày|nhận phòng)/iu
 // A page saying the day is full or has nothing free, in the panel's languages.
-const FULL = /(fully booked|sold out|no availability|not available|no (free |available )?(times|slots|tables|rooms)|agotad|completo|no disponible|complet|indisponible|ausgebucht|nicht verfügbar|esaurit|non disponibil|esgotad|indisponível|нет мест|занято|нет свободн|нет доступн|dolu|müsait değil|満席|空きなし|予約不可|마감|예약 불가|만실|已满|无空|已售罄|額滿|محجوز|لا يوجد|hết chỗ|kín chỗ)/iu
+export const FULL = /(fully booked|sold out|no availability|not available|no (free |available )?(times|slots|tables|rooms)|agotad|completo|no disponible|complet|indisponible|ausgebucht|nicht verfügbar|esaurit|non disponibil|esgotad|indisponível|нет мест|занято|нет свободн|нет доступн|dolu|müsait değil|満席|空きなし|予約不可|마감|예약 불가|만실|已满|无空|已售罄|額滿|محجوز|لا يوجد|hết chỗ|kín chỗ)/iu
 
 const CHOICE_ROLES = new Set(["button", "option", "link", "radio", "checkbox", "tab", "other"])
 const greyed = (i: MapItem) => !!i.state?.some((s) => s === "unavailable" || s === "disabled")
@@ -207,7 +207,10 @@ export async function setDates(ask: DatesAsk, io: DatesIO): Promise<DatesResult>
     if (r === "not free") return { line: `stopped before a press that isn't a free step (the dates aren't set for ${short(day)}): go on by hand`, full, presses: budget.presses }
     let map = await io.map()
     let dayItem = map ? dayControl(map, day) : null
-    let shows = map ? (dayItem && chosen(dayItem)) || map.items.some((i) => (i.value ?? "").includes(day)) : false
+    // (Round 146, decision 25: a date field of the page still showing another day — its applied days, beside the typed
+    // ones — means the page hasn't taken them: not «shown», so its own apply or search is pressed.)
+    const otherField = (m: PageMap) => m.items.some((i) => !!i.value && /^\d{4}-\d{2}-\d{2}$/.test(i.value) && i.value !== day && i.value !== end)
+    let shows = map ? ((dayItem && chosen(dayItem)) || map.items.some((i) => (i.value ?? "").includes(day))) && !otherField(map) : false
     // (Decision 17: set, but the page's own date field or summary doesn't show it: its own search or apply, once.)
     let applied = ""
     if (map && r === "set" && !shows && !budget.applied) {
@@ -216,7 +219,7 @@ export async function setDates(ask: DatesAsk, io: DatesIO): Promise<DatesResult>
       if (/the device pressed/.test(applied)) {
         map = await io.map()
         dayItem = map ? dayControl(map, day) : null
-        shows = map ? (dayItem && chosen(dayItem)) || map.items.some((i) => (i.value ?? "").includes(day)) : false
+        shows = map ? ((dayItem && chosen(dayItem)) || map.items.some((i) => (i.value ?? "").includes(day))) && !otherField(map) : false
       }
     }
     const text = map ? `${map.text}\n${map.items.map((i) => i.label).join("\n")}` : ""

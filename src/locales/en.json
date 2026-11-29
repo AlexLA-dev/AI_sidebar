@@ -1376,5 +1376,14 @@
   "limitCardTitleBack": "Your free answers are back",
   "gAgentTitle": "It books for you, right on the page",
   "gAgentLine": "ContextFlow picks the time, fills in your name and contacts from My details and books. Paying and signing in stay yours, and Stop is always there.",
-  "gAgentRequest": "a table for two tomorrow at 7 pm"
+  "gAgentRequest": "a table for two tomorrow at 7 pm",
+  "agentRecapPriceTotal": "Price for the whole stay or order, as the page shows it: {0}",
+  "agentRecapPriceEach": "Price: {0}",
+  "agentRecapPriceWorked": "Price: {0} × {1} = {2} — worked out by ContextFlow, not the page's total",
+  "agentRecapPriceUnknown": "Price: {0} (the page doesn't say per what)",
+  "agentBasisNight": "a night",
+  "agentBasisPerson": "a person",
+  "agentBasisUnit": "each",
+  "agentTaxIn": "taxes included",
+  "agentTaxOut": "taxes not included"
 }
