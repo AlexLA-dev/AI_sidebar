@@ -380,6 +380,9 @@ export const config = {
     checkModel: (env("AGENT_CHECK_MODEL") ?? "claude-haiku-5-5").trim(),
     // The task's plan before its first step (the plan card): one call.
     planModel: (env("AGENT_PLAN_MODEL") ?? "claude-haiku-5-5").trim(),
+    // (Decision 42, round 149: the plan's own reasoning off by default — round 148's arm: 3.9 s against 15.2 s, no cut, the
+    // same outcomes; a measuring request's planThinking «on» or «off» overrides it.)
+    planThinkingOff: (env("AGENT_PLAN_THINKING") ?? "off").trim() !== "on",
     strongSteps: int("AGENT_STRONG_STEPS", 8),
     // (Round 145, the director: medium — M1 15/24 against L1 13/24; a slower effort only when two or more runs better.)
     effort: (env("AGENT_EFFORT") ?? "medium").trim() as "low" | "medium" | "high",

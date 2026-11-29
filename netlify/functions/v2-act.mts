@@ -118,7 +118,7 @@ export default async (req: Request, context: Context): Promise<Response> => {
   try {
     if (planning) {
       // (Measuring only: the plan's own reasoning off, to compare it on the same pages — round 141.)
-      const p = await planTask(input, { model: named ?? a.planModel, signal: req.signal, thinkingOff: !!measuring && body.planThinking === "off", effort, deadline: arrived + PLAN_BUDGET_MS })
+      const p = await planTask(input, { model: named ?? a.planModel, signal: req.signal, thinkingOff: measuring && body.planThinking === "on" ? false : measuring && body.planThinking === "off" ? true : a.planThinkingOff, effort, deadline: arrived + PLAN_BUDGET_MS })
       const spent = p.usage.reduce((n, u: Usage) => n + cost(u), 0)
       context.waitUntil(Promise.all([
         logEvent("agent_step", installId, {
