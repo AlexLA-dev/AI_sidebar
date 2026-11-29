@@ -32,6 +32,12 @@ const MESSAGING_EXACT = /(^|\.)(mail\.ru|t\.me|mail\.com|gmx\.net|gmx\.com|web\.
 // Cart words in the 15 languages (the submit list's «add to cart» entries).
 const CART = /cart|basket|bag|trolley|корзин|кошик|warenkorb|panier|carrito|cesta|carrello|carrinho|sacola|sepet|السلة|カート|장바구니|购物车|購物車|giỏ/i
 
+// Decision 16 (d): a view word inside a label, in the 15 languages (view, see, show, details), and any pay word inside one.
+const NO_LETTER_BEFORE = "(?<![\\p{L}])"
+const NO_LETTER_AFTER = "(?![\\p{L}])"
+const VIEW_WORD = new RegExp(`${NO_LETTER_BEFORE}(?:view|see|show|details|посмотреть|смотреть|показать|подробнее|переглянути|показати|детальніше|ansehen|anzeigen|details|voir|afficher|détails|ver|mostrar|detalles|vedi|visualizza|mostra|dettagli|detalhes|gör|göster|incele|detaylar|xem|chi tiết|عرض|شاهد|تفاصيل)${NO_LETTER_AFTER}|見る|表示|詳細|보기|상세|查看|显示|顯示|详情|詳情`, "iu")
+const PAY_ANY = new RegExp(`${NO_LETTER_BEFORE}(?:pay|payment|checkout|purchase|buy|оплат\\p{L}*|купить|сплатити|оплатити|купити|zahlen|bezahlen|zahlung|kaufen|payer|paiement|acheter|pagar|pago|comprar|paga|pagamento|acquista|öde|ödeme|satın al|thanh toán|mua|دفع|ادفع|شراء)${NO_LETTER_AFTER}|支払|購入|決済|결제|구매|支付|付款|购买|購買`, "iu")
+
 // Booking words that open a booking flow (not «confirm», «submit», «send»): the words matched in WORDS.submit.
 const BOOK_ENTRY = /^(book|book now|book appointment|make an appointment|reserve|schedule|забронировать|бронировать|записаться|записаться на прием|забронювати|записатися|buchen|jetzt buchen|termin buchen|reservieren|réserver|prendre rendez-vous|reservar|pedir cita|prenota|prenota ora|agendar|rezervasyon yap|randevu al|احجز|حجز|予約する|予約|예약|예약하기|预订|预约|預訂|預約|đặt chỗ|đặt lịch|đặt bàn)$/
 // A page where a booking or an order is being committed: fields of the person's, payment, or a review / confirm address.
@@ -301,6 +307,10 @@ function pressClass(map: PageMap, item: MapItem, host: string, booking = false):
       // is going there — a GET to the site's own page can't pay. Another site's href, a «javascript:» or wordless
       // anchor, a lone priced link, a pay or cart word, a payment page or no booking plan: as before.
       if ((!hit || hit.kind === "nav" || hit.kind === "weak") && pricedSet(map, item)) return item.role === "link" && ownHref(item) ? verdict("free", "nav") : verdict("confirm", "priced_choice")
+      // Decision 16 (d), round 147 (the director after a hotel list's «from €163, view room offers» stopped as pay): a
+      // button whose only action word is a view word (view, see, show, details) with an amount is a priced choice — the
+      // card — even alone. A pay or cart word anywhere, a lone priced control with no word or a weak word: as before.
+      if (item.role === "button" && (!hit || hit.kind === "nav") && VIEW_WORD.test(item.label) && !PAY_ANY.test(item.label) && !CART.test(item.label)) return verdict("confirm", "priced_choice")
     }
     return verdict("self", "pay")
   }

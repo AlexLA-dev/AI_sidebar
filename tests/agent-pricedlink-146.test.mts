@@ -16,7 +16,7 @@ const cls = (map: PageMap, id = "1", booking = true, tool = "click") => {
 }
 const withCard = (m: PageMap): PageMap => ({ ...m, pay: true, items: [...m.items, { id: "99", role: "textbox", label: "Card number", autocomplete: "cc-number" } as never] })
 
-// Four scripts, the currency before and after; the label is only the price, as on the Agoda list.
+// Four scripts, the currency before and after; the label is only the price, as on a hotel list.
 const SETS: Array<[string, string[]]> = [
   ["en", ["€ 39", "€ 52", "€ 61"]],
   ["ru", ["3 900 ₽", "5 200 ₽"]],
