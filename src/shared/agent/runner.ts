@@ -1245,11 +1245,18 @@ async function serviceRowsOn(state: AgentState, io: RunnerIO, map: PageMap): Pro
         // (Decision 36 (d): the device's own press, in the task's log with its label.)
         state.log.push({ call: { tool: "click", id: g.id, why: "" }, target: `button "${g.name.slice(0, 60)}"`, result: `the device opened the service list's closed group «${g.name.slice(0, 40)}» itself` })
         if (res.navigated) break
+        const before = found.service ?? 0
         const again = parse(await io.act({ tool: "rows", words: terms, why: "" }).catch(() => null))
         if (!again) continue
         found = { ...again, closed: found.closed }
         rows = again.rows.filter((x) => terms.some((t) => termFits(x.text, t))).slice(0, 5)
         if (rows.length) break
+        // (Decision 29, amended: what this group opened shows no service row — a price or a duration with its choose — so
+        // the run isn't a service list: nothing more of it is opened in this task.)
+        if ((again.service ?? 0) <= before) {
+          state.log.push({ call: { tool: "click", id: g.id, why: "" }, target: `button "${g.name.slice(0, 60)}"`, result: `the group «${g.name.slice(0, 40)}» showed no service row: the device opens no more of these headings` })
+          break
+        }
       }
     }
     const openedLine = opened.length ? `the device opened the service list's closed groups itself (${opened.map((n) => `«${n.slice(0, 40)}»`).join(", ")}); ` : ""

@@ -90,7 +90,7 @@ function hands(lang: Lang, names: readonly string[], at: number, replies: Array<
       if (c.tool === "click" && c.id?.startsWith("g")) { opened.add(c.id); return { ok: true, note: "the page changed", changed: true } }
       if (c.tool === "rows") {
         const hit = at >= 0 && opened.has(`g${at}`)
-        return { ok: true, note: "rows", data: JSON.stringify({ rows: hit ? [{ text: `${LANGS[lang].asked} · 30 min · €25 · Choose`, id: "r9", label: "Choose" }] : [], groups: [], near: [], service: opened.size ? 5 : 0, words: 2, closed: names.map((n, i) => ({ id: `g${i}`, name: n })).filter((g) => !opened.has(g.id)) }) }
+        return { ok: true, note: "rows", data: JSON.stringify({ rows: hit ? [{ text: `${LANGS[lang].asked} · 30 min · €25 · Choose`, id: "r9", label: "Choose" }] : [], groups: [], near: [], service: opened.size * 2, words: 2, closed: names.map((n, i) => ({ id: `g${i}`, name: n })).filter((g) => !opened.has(g.id)) }) }
       }
       return { ok: true, note: "the page went on" }
     },
@@ -216,5 +216,21 @@ test("29 (hands): menus, filters, pop-ups, a form's toggle and a lone toggle are
       <div class="list">${g.map((n) => `<div class="grp"><h3>${n}</h3><div class="rows"></div></div>`).join("")}</div>`)
     const names = lib.closedGroups(doc).map((x) => x.name)
     assert.deepEqual(names, [...g], `${lang}: ${names.join(" | ")}`)
+  }
+})
+
+test("29 amended: the first group opened shows no service row — the run isn't a service list, nothing more of it is opened (four scripts)", async () => {
+  for (const lang of Object.keys(LANGS) as Lang[]) {
+    const t = hands(lang, ["Ils parlent de nous", "Qu'est-ce que Planity ?", "FAQ"], -1)
+    const act = t.x.act
+    ;(t.x as any).act = async (c: ToolCall) => {
+      const r: any = await act(c)
+      // (What opens is text, never a service row.)
+      if (c.tool === "rows" && r.data) { const d = JSON.parse(r.data); d.service = 0; r.data = JSON.stringify(d) }
+      return r
+    }
+    const st = await drive(planned(lang), t.x)
+    assert.deepEqual(opens(t.acts), ["g0"], `${lang}: ${opens(t.acts).join(", ")}`)
+    assert.ok(st.log.some((l) => /showed no service row: the device opens no more of these headings/.test(l.result ?? "")), lang)
   }
 })
