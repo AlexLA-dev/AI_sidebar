@@ -3272,6 +3272,9 @@
  "agentStepServiceOther": {
   "message": "Trang không có “{0}”. Chọn “{1}” thay thế?"
  },
+ "agentStepServiceUnread": {
+  "message": "Tôi không biết nút này chọn dịch vụ nào (chữ bên cạnh: “{1}”). Chọn nó làm “{0}”?"
+ },
  "agentRecapService": {
   "message": "Dịch vụ: {0}"
  },

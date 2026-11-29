@@ -3272,6 +3272,9 @@
  "agentStepServiceOther": {
   "message": "La pagina non ha «{0}». Scegliere «{1}» al suo posto?"
  },
+ "agentStepServiceUnread": {
+  "message": "Non capisco quale servizio sceglie questo pulsante (le parole accanto: «{1}»). Sceglierlo come «{0}»?"
+ },
  "agentRecapService": {
   "message": "Servizio: {0}"
  },

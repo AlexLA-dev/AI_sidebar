@@ -1120,6 +1120,7 @@
   "agentRecapAgain": "Nouvelle demande : la page a refusé le premier essai à cause de « {0} ».",
   "agentRecapAgainTo": "Nouvelle demande : la page a refusé le premier essai à cause de « {0} » ; « {1} » est maintenant choisi.",
   "agentStepServiceOther": "La page n’a pas « {0} ». Choisir « {1} » à la place ?",
+  "agentStepServiceUnread": "Je ne vois pas quel service ce bouton choisit (les mots à côté : « {1} »). Le choisir comme « {0} » ?",
   "agentRecapService": "Prestation : {0}",
   "agentRecapServiceOther": "Pas « {0} » comme demandé : vous avez choisi celle-ci.",
   "agentStepPricedChoice": "Choisir « {0} » — un choix avec son prix, pas un paiement",

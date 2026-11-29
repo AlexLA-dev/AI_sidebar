@@ -23,6 +23,19 @@ export function internationalDigits(value: string): string | null {
   return digits.length >= 7 ? digits : null
 }
 
+/** Decision 32: typed digits that are exactly the national part of the person's international number — the code as they
+ *  wrote it (a group of 1–3 digits after «+», then a space or a separator), the rest after it, with or without one leading
+ *  trunk 0. Nothing else: a code not written apart, a «+», letters or a one-digit difference is no match. */
+export function knownNational(known: string, typed: string): boolean {
+  const code = known.trim().match(/^\+\s?(\d{1,3})(?=[\s().-])/)?.[1]
+  const all = internationalDigits(known)
+  const t = typed.trim()
+  if (!code || !all || !t || /[^\d\s().-]/.test(t)) return false
+  const national = all.slice(code.length)
+  const digits = t.replace(/\D/g, "")
+  return national.length >= 6 && (digits === national || digits === `0${national}`)
+}
+
 /** The national part of an international number, as written after its code («+44 7700 900123», "44" → «7700 900123»;
  *  no trunk zero added). */
 export function nationalPart(value: string, code: string): string {

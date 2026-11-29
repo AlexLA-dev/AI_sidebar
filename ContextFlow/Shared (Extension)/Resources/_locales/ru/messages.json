@@ -3272,6 +3272,9 @@
  "agentStepServiceOther": {
   "message": "На странице нет «{0}». Выбрать вместо неё «{1}»?"
  },
+ "agentStepServiceUnread": {
+  "message": "Не могу понять, какую услугу выбирает эта кнопка (слова рядом с ней: «{1}»). Выбрать её как «{0}»?"
+ },
  "agentRecapService": {
   "message": "Услуга: {0}"
  },

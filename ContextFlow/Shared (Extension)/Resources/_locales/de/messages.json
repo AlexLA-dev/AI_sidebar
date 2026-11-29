@@ -3272,6 +3272,9 @@
  "agentStepServiceOther": {
   "message": "Die Seite hat kein „{0}“. Stattdessen „{1}“ wählen?"
  },
+ "agentStepServiceUnread": {
+  "message": "Ich kann nicht erkennen, welche Leistung dieser Knopf wählt (die Worte daneben: „{1}“). Als „{0}“ wählen?"
+ },
  "agentRecapService": {
   "message": "Leistung: {0}"
  },

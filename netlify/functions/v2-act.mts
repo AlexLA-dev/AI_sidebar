@@ -3,7 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto"
 import type { Config, Context } from "@netlify/functions"
 
 import { clientBuild } from "../shared/answer.mts"
-import { ActError, cost, MAX_DATA_CHARS, MAX_REQUEST_CHARS, needsStrong, nextStep, planTask, sanitizeLog, sanitizeMap, type Usage } from "../shared/act.mts"
+import { ActError, cost, MAX_DATA_CHARS, MAX_REQUEST_CHARS, needsStrong, nextStep, PLAN_BUDGET_MS, planTask, sanitizeLog, sanitizeMap, type Usage } from "../shared/act.mts"
 import { config as settings } from "../shared/config.mts"
 import { consume, logEvent, refund, touchInstall, type Counter } from "../shared/db.mts"
 import { clip, ipSubject, isUuid, json, preflight, readJson } from "../shared/http.mts"
@@ -25,6 +25,8 @@ import { hostOf } from "../../src/shared/agent/sites.ts"
  * AGENT_LIMIT (402: the day's tasks), STEP_LIMIT (409: the task's steps), TOKEN (403), BUSY (503), UPSTREAM (502).
  */
 export default async (req: Request, context: Context): Promise<Response> => {
+  // (Decision 34: the plan's time is counted from the request's arrival — the platform's limit is.)
+  const arrived = Date.now()
   if (req.method === "OPTIONS") return preflight()
   if (req.method !== "POST") return json({ code: "METHOD" }, 405)
   const a = settings.agent
@@ -116,7 +118,7 @@ export default async (req: Request, context: Context): Promise<Response> => {
   try {
     if (planning) {
       // (Measuring only: the plan's own reasoning off, to compare it on the same pages — round 141.)
-      const p = await planTask(input, { model: named ?? a.planModel, signal: req.signal, thinkingOff: !!measuring && body.planThinking === "off", effort })
+      const p = await planTask(input, { model: named ?? a.planModel, signal: req.signal, thinkingOff: !!measuring && body.planThinking === "off", effort, deadline: arrived + PLAN_BUDGET_MS })
       const spent = p.usage.reduce((n, u: Usage) => n + cost(u), 0)
       context.waitUntil(Promise.all([
         logEvent("agent_step", installId, {
@@ -126,7 +128,7 @@ export default async (req: Request, context: Context): Promise<Response> => {
         }),
         touchInstall(installId, platform, version, locale, 0).catch(() => undefined)
       ]))
-      return json({ ok: true, plan: p.plan, token, left, stepsLeft: Math.max(0, maxSteps - stepsUsed), ...(measuring ? { model: named ?? a.planModel, effort: effort ?? a.effort, deploy, cost: Math.round(spent * 1e6) / 1e6, output: p.usage.reduce((n, u) => n + u.output, 0), thinking: p.usage.reduce((n, u) => n + (u.thinking ?? 0), 0), retried: !!p.retried } : {}) })
+      return json({ ok: true, plan: p.plan, token, left, stepsLeft: Math.max(0, maxSteps - stepsUsed), ...(measuring ? { model: named ?? a.planModel, effort: effort ?? a.effort, deploy, cost: Math.round(spent * 1e6) / 1e6, output: p.usage.reduce((n, u) => n + u.output, 0), thinking: p.usage.reduce((n, u) => n + (u.thinking ?? 0), 0), retried: !!p.retried, planRetried: p.planRetried ?? null, planMs: Date.now() - started } : {}) })
     }
     out = await nextStep(input, { model, startHost, confirmedHere: task.confirmedHere === true, signal: req.signal, fallback: a.strongModel, effort })
   } catch (err) {

@@ -3272,6 +3272,9 @@
  "agentStepServiceOther": {
   "message": "이 페이지에는 “{0}”이(가) 없습니다. 대신 “{1}”을(를) 선택할까요?"
  },
+ "agentStepServiceUnread": {
+  "message": "이 버튼이 어떤 서비스를 선택하는지 알 수 없습니다(옆에 있는 글: “{1}”). “{0}”(으)로 선택할까요?"
+ },
  "agentRecapService": {
   "message": "서비스: {0}"
  },

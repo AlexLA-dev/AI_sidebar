@@ -3272,6 +3272,9 @@
  "agentStepServiceOther": {
   "message": "Sayfada “{0}” yok. Bunun yerine “{1}” seçilsin mi?"
  },
+ "agentStepServiceUnread": {
+  "message": "Bu düğmenin hangi hizmeti seçtiğini anlayamıyorum (yanındaki sözcükler: “{1}”). “{0}” olarak seçilsin mi?"
+ },
  "agentRecapService": {
   "message": "Hizmet: {0}"
  },

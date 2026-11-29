@@ -1120,6 +1120,7 @@
   "agentRecapAgain": "Yeniden soruluyor: sayfa ilk denemeyi “{0}” yüzünden kabul etmedi.",
   "agentRecapAgainTo": "Yeniden soruluyor: sayfa ilk denemeyi “{0}” yüzünden kabul etmedi; şimdi “{1}” seçili.",
   "agentStepServiceOther": "Sayfada “{0}” yok. Bunun yerine “{1}” seçilsin mi?",
+  "agentStepServiceUnread": "Bu düğmenin hangi hizmeti seçtiğini anlayamıyorum (yanındaki sözcükler: “{1}”). “{0}” olarak seçilsin mi?",
   "agentRecapService": "Hizmet: {0}",
   "agentRecapServiceOther": "İstenen “{0}” değil: bunu siz seçtiniz.",
   "agentStepPricedChoice": "“{0}” seç — fiyatı olan bir seçim, ödeme değil",

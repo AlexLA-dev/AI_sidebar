@@ -38,6 +38,8 @@ export interface DatesIO {
   openHere?(url: string): Promise<boolean>
   type(item: MapItem, text: string): Promise<"done" | "not free" | "failed">
   stopped(): Promise<boolean>
+  // Decision 36 (b): the control's row as the hands read it (decision 35), "" when it has none.
+  rowOf?(item: MapItem): Promise<string>
 }
 
 export interface DatesResult {
@@ -92,13 +94,58 @@ const LIST_ROLES = new Set(["select", "listbox", "combobox"])
 // submit or a booking — those aren't free, so they're never pressed here).
 const APPLY_SEARCH = /^\s*(search|search again|update|update search|see availability|check availability|show availability|show prices|show results|find|apply|найти|искать|поиск|обновить|показать|проверить наличие|показать цены|знайти|шукати|пошук|оновити|показати|suchen|aktualisieren|verfügbarkeit prüfen|verfügbarkeit anzeigen|preise anzeigen|rechercher|mettre à jour|voir les disponibilités|vérifier les disponibilités|buscar|actualizar|ver disponibilidad|comprobar disponibilidad|cerca|aggiorna|verifica disponibilità|vedi disponibilità|pesquisar|atualizar|ver disponibilidade|verificar disponibilidade|ara|güncelle|müsaitliği kontrol et|fiyatları göster|検索|検索する|空室検索|空室状況を確認|更新|검색|검색하기|업데이트|객실 확인|요금 보기|搜索|查询|更新|查看空房|搜尋|查詢|查看空房|tìm|tìm kiếm|cập nhật|kiểm tra phòng trống|بحث|ابحث|تحديث|عرض التوافر|تحقق من التوافر)\s*$/iu
 
+// (Decision 36 (b): a row of a list's choice — a price or a duration in it.)
+const LIST_ROW = /\d\s?(?:min|мин|хв|分|분|dk|phút|دقيقة|h\s?\d{1,2})(?![\p{L}])|[€£$₽¥₩₺₴]\s?\d|\d\s?[€£$₽¥₩₺₴]|(?<![\p{L}])(?:EUR|RUB|USD|GBP|TRY|AED|JPY|KRW|UAH|руб)(?![\p{L}])/iu
+
+// Decision 36 (c): the choose / select / confirm / ok words among the apply words, in the 15 languages — apply words only
+// inside the date control's own dialog or form, or come with the picker; never by the place rule alone.
+const CHOOSE_LIKE = /^\s*(ok|okay|done|select|choose|confirm|выбрать|готово|обрати|вибрати|auswählen|wählen|fertig|ok|choisir|sélectionner|valider|terminé|elegir|seleccionar|listo|hecho|scegli|seleziona|fatto|escolher|selecionar|pronto|concluir|seç|tamam|選択|選ぶ|決定|完了|선택|확인|완료|选择|确定|完成|選擇|確定|chọn|xong|اختر|اختيار|تم|موافق)\s*$/iu
+
+/** Decision 36, with no control qualifying by (a): the old rule of the place — the one control there, its label no other
+ *  control's, not a choose / select / confirm word, not in a list's row. */
+async function placeApplies(io: DatesIO, map: PageMap, cands: MapItem[]): Promise<MapItem[]> {
+  const fold = (x: string) => x.trim().toLocaleLowerCase()
+  const out: MapItem[] = []
+  for (const i of cands) {
+    if (CHOOSE_LIKE.test(i.label)) continue
+    if (map.items.some((x) => x.id !== i.id && fold(x.label) === fold(i.label))) continue
+    const row = io.rowOf ? await io.rowOf(i).catch(() => "") : ""
+    if (row && LIST_ROW.test(row)) continue
+    out.push(i)
+  }
+  return out
+}
+
+/** Decision 36: the controls that may be the date control's own apply or search — among `cands`, only those (a) inside the
+ *  pressed day's own dialog or form, or not on the page before the picker opened; (b) whose label no other control on the
+ *  page carries, and whose row isn't a list's choice (a price or a duration in it). */
+async function ownApplies(io: DatesIO, map: PageMap, day: MapItem | null, before: Set<string> | undefined, cands: MapItem[]): Promise<MapItem[]> {
+  const fold = (x: string) => x.trim().toLocaleLowerCase()
+  const out: MapItem[] = []
+  for (const i of cands) {
+    const inDialog = !!day && day.where === "dialog" && i.where === "dialog"
+    const inForm = !!day && day.form !== undefined && i.form === day.form
+    const appeared = !!before && before.size > 0 && !before.has(i.id)
+    if (!inDialog && !inForm && !appeared) continue
+    if (map.items.filter((x) => x.id !== i.id && fold(x.label) === fold(i.label)).length) continue
+    const row = io.rowOf ? await io.rowOf(i).catch(() => "") : ""
+    if (row && LIST_ROW.test(row)) continue
+    out.push(i)
+  }
+  return out
+}
+
 /** Decision 17: after the days were pressed and the page doesn't show them, the one free search or apply of the date
  *  control's form (its group when it has none) is pressed by the device, once; a same-site address that press tries to
  *  open in a new tab is opened here. Two or more candidates, or none: nothing pressed, and the line names them. */
-async function applyDates(io: DatesIO, map: PageMap, near: MapItem | null): Promise<string> {
+async function applyDates(io: DatesIO, map: PageMap, near: MapItem | null, before?: Set<string>): Promise<string> {
   const form = near?.form
   const group = (i: MapItem) => (form !== undefined ? i.form === form : near ? i.where === near.where : true)
-  const cands = map.items.filter((i) => (i.role === "button" || i.role === "link" || i.role === "other") && !greyed(i) && APPLY_SEARCH.test(i.label) && group(i))
+  const all = map.items.filter((i) => (i.role === "button" || i.role === "link" || i.role === "other") && !greyed(i) && APPLY_SEARCH.test(i.label) && group(i))
+  // (Decision 36: the date form's own — in its dialog or form, or come with the picker; no twin label, no list's row.
+  // A date form with neither — a page's own search beside its date fields — keeps decision 17's rule: its form's one.)
+  const scoped = await ownApplies(io, map, near, before, all)
+  const cands = scoped.length ? scoped : await placeApplies(io, map, all)
   if (cands.length > 1) return ` (more than one control could apply them: ${cands.slice(0, 4).map((c) => `«${c.label.slice(0, 30)}»`).join(", ")} — press the one of the date form)`
   if (!cands.length) return ""
   const it = cands[0]
@@ -122,7 +169,7 @@ function freeTimes(map: PageMap, ask: DatesAsk): string[] {
 }
 
 /** Sets one day (and the stay's end) on the page: «set», «greyed», «no control», «stopped» or «not free». */
-async function setOne(io: DatesIO, day: string, end: string | undefined, budget: { presses: number; endSet?: boolean }): Promise<"set" | "greyed" | "no control" | "stopped" | "not free"> {
+async function setOne(io: DatesIO, day: string, end: string | undefined, budget: { presses: number; endSet?: boolean; before?: Set<string> }): Promise<"set" | "greyed" | "no control" | "stopped" | "not free"> {
   const tried = new Set<string>()
   let picked = false
   for (let k = 0; k < 8 && budget.presses < MAX_PRESSES; k++) {
@@ -160,9 +207,17 @@ async function setOne(io: DatesIO, day: string, end: string | undefined, budget:
           if (pe === "done") budget.endSet = true
         }
       }
-      // The picker's own «Apply» when it has one.
+      // The picker's own «Apply» when it has one: the only such control in the pressed day's own form (its place when it
+      // has none) — round 148: a ru service list's rows each had «Выбрать», and the first of them was pressed as the
+      // picker's apply, choosing another service. Two or more, or none there: nothing pressed.
+      // (Decision 36: in the day's own dialog or form, or come with the picker; no twin label; no list's row.)
       const now = await io.map()
-      const apply = now?.items.find((i) => (i.role === "button" || i.role === "link" || i.role === "other") && APPLY.test(i.label) && !greyed(i))
+      const dayNow = now?.items.find((i) => i.id === it.id) ?? it
+      const words = (now?.items ?? []).filter((i) => (i.role === "button" || i.role === "link" || i.role === "other") && APPLY.test(i.label) && !greyed(i))
+      const scoped = now ? await ownApplies(io, now, dayNow, budget.before, words) : []
+      const own = (i: MapItem) => (dayNow.form !== undefined ? i.form === dayNow.form : i.where === dayNow.where)
+      const applies = scoped.length ? scoped : now ? await placeApplies(io, now, words.filter(own)) : []
+      const apply = applies.length === 1 ? applies[0] : null
       if (apply) {
         budget.presses++
         if ((await io.press(apply)) === "not free") return "not free"
@@ -194,7 +249,10 @@ async function setOne(io: DatesIO, day: string, end: string | undefined, budget:
 
 /** The tool: sets the request's day (or goes through its window) and says what the page shows. */
 export async function setDates(ask: DatesAsk, io: DatesIO): Promise<DatesResult> {
-  const budget: { presses: number; endSet?: boolean; applied?: boolean } = { presses: 0 }
+  // (Decision 36 (a): the controls on the page before the device touched the dates — a picker's own apply isn't one of them,
+  // unless it sits in the picker's dialog or form.)
+  const first = await io.map()
+  const budget: { presses: number; endSet?: boolean; applied?: boolean; before?: Set<string> } = { presses: 0, before: new Set((first?.items ?? []).map((i) => i.id)) }
   const full: string[] = []
   const last = ask.last && ask.last > ask.date ? ask.last : ask.date
   const nights = ask.end ? Math.max(1, Math.round((Date.parse(ask.end) - Date.parse(ask.date)) / 86_400_000)) : 0
@@ -218,7 +276,7 @@ export async function setDates(ask: DatesAsk, io: DatesIO): Promise<DatesResult>
     let applied = ""
     if (map && r === "set" && !shows && !budget.applied) {
       budget.applied = true
-      applied = await applyDates(io, map, dayItem ?? map.items.find((i) => i.type === "date") ?? null)
+      applied = await applyDates(io, map, dayItem ?? map.items.find((i) => i.type === "date") ?? null, budget.before)
       if (/the device pressed/.test(applied)) {
         map = await io.map()
         dayItem = map ? dayControl(map, day) : null
@@ -241,6 +299,10 @@ export async function setDates(ask: DatesAsk, io: DatesIO): Promise<DatesResult>
           : ""
       return { line: `${half || `${short(day)} – ${short(end!)} set`}${applied}${shows || half ? "" : applied ? "" : " (the page doesn't show them chosen yet: read it, or press its Search)"}${full.length ? `; ${full.map(short).join(", ")} couldn't be chosen` : ""}`, landed: day, full, presses: budget.presses }
     }
+    // (Decision 31: a day's text header pressed while another day's times are open too — the times on the page can't be
+    // told apart: not read as this day's.)
+    const otherOpen = map && dayItem?.state?.some((x) => x === "expanded" || x === "collapsed") ? map.items.find((i) => i.id !== dayItem.id && i.label.length <= 40 && isDateLabel(i.label) && i.state?.includes("expanded")) : undefined
+    if (otherOpen && r !== "greyed") return { line: `${short(day)} pressed, but the page shows another day's times open too («${otherOpen.label.slice(0, 30)}»): its times can't be told apart — not confirmed`, landed: day, full, presses: budget.presses }
     const times = map ? freeTimes(map, ask) : []
     if (r !== "greyed" && times.length) return { line: `${short(day)} shows ${times.slice(0, 6).join(", ")}${applied}${full.length ? ` (${full.map(short).join(", ")} full)` : ""}`, landed: day, full, presses: budget.presses, ...(dayItem ? { pressedDay: day } : {}) }
     // No times on the page at all, and nothing saying the day is full: the day is set, and its times are the page's next

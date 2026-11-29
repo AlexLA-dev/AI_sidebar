@@ -22,7 +22,7 @@ import { cardsOf, onVenue, rankVenues, termFits, venueNote, venueOf, venuesOn, t
 import { addDays, freeLineIn, honestChoices, looksLikeSlot, nearerTimes, pageChoices, readRules, rulesLine, shiftZone, timesIn } from "./rules.ts"
 import { FULL as FULL_DAY, setDates, type DatesIO, type DatesResult } from "./setdates.ts"
 import { addressPage, addressWithDates } from "./addrdates.ts"
-import { codesIn, codesOf, deviceRegion, dialControl, dialNames, fixedPrefix, internationalDigits, nationalPart, type DialChoice } from "./phone.ts"
+import { codesIn, codesOf, deviceRegion, dialControl, dialNames, fixedPrefix, internationalDigits, knownNational, nationalPart, type DialChoice } from "./phone.ts"
 import { pageKind } from "./events.ts"
 import { addContactFill, NAME_SAID, bareLabel, buildPlan, contactField, contactKind, requestGives, pathOf, checkPlan, contactAsked, covered, fieldKind, keyKind, factKey, factLabel, missingPress, personWords, requestWithAnswers, planLine, planNeedsPerson, contactInWords, priceChanged, saidInWords, savedAnswers, type Perm, type PlanBooking, type PlanQuestion, type TaskPlan, DAY_KINDS, sameTaskPage, windowOf } from "./taskplan.ts"
 import type { LogEntry, MapItem, PageMap, StepClass, StepResult, StepVerdict, ToolCall } from "./types.ts"
@@ -102,7 +102,7 @@ export interface AgentState {
   status: AgentStatus
   log: LogEntry[]
   lines: AgentLine[]
-  pending?: { call: ToolCall; verdict: StepVerdict; target: string | null; offRequest?: string; fill?: FillLine[]; price?: string; recap?: Recap; serviceOther?: { asked: string; row: string } }
+  pending?: { call: ToolCall; verdict: StepVerdict; target: string | null; offRequest?: string; fill?: FillLine[]; price?: string; recap?: Recap; serviceOther?: { asked: string; row: string; id?: string; unread?: boolean } }
   // The plan card (status "plan"), then the approved plan the steps go by (2.7.1, the owner's autonomy note).
   plan?: TaskPlan
   summary?: string
@@ -160,6 +160,8 @@ export interface AgentState {
   // (Decision 25–26, amended: the day whose own control the device's last date action pressed while the page then showed
   // its times — cleared by any other date action.)
   dayByPress?: string
+  // (25d: the page it was set on, and what that page showed then — its times and day labels.)
+  dayByPressAt?: { page: string; view: string }
   recapShown?: boolean
   // The usage events already sent for this task (src/shared/agent/events.ts), and its start page's kind.
   ev?: { start?: boolean; end?: boolean }
@@ -238,11 +240,19 @@ export interface AgentState {
   dayNoted?: string[]
   // Decision 19: the page's rows naming the plan's service, found by the device across the whole page (their own
   // controls, merged into the page's map while it's the same page), and the line said about them.
-  serviceRows?: { page: string; items: MapItem[]; line: string; service?: boolean }
+  serviceRows?: { page: string; items: MapItem[]; line: string; service?: boolean; closest?: Array<{ id: string; text: string; label: string }>; found?: Array<{ id: string; text: string }> }
   // Decision 19g: no row named the plan's service — the nearest rows for the person's question, and whether it was
   // asked; another service's row offered on a card (and its answer); the service row pressed, as the page names it.
   serviceNone?: { near: string[]; asked?: boolean }
-  serviceOffer?: { asked: string; row: string }
+  serviceOffer?: { asked: string; row: string; id?: string; unread?: boolean }
+  // (Decision 35 (c): the person said yes to a press whose row couldn't be read — the booking goes on, never naming a service.)
+  serviceUnread?: boolean
+  // (Decision 36 (d, e): the presses the device made itself in this step, by label, for the step's line; the chosen service
+  // row's control, re-read after the device's own presses.)
+  devicePressed?: string[]
+  serviceChosenId?: string
+  // (Decision 30: the closest rows the person said no to — the next card offers the next one.)
+  serviceDeclined?: string[]
   serviceOK?: string
   servicePressed?: string
   // (Service-deep at medium: the row a press is choosing, said in its result line once it goes through.)
@@ -466,12 +476,17 @@ interface PhoneFirst {
 /** Before a phone goes in: its field's country or dial-code control set to the number's calling code (the national part
  *  then typed), or a fixed code the field shows as its prefix (the national part when it's the number's). Null when the
  *  field isn't a phone's, the number has no code, or no control or prefix is there: as before. */
-async function phoneFirst(state: AgentState, io: RunnerIO, call: ToolCall, text: string): Promise<PhoneFirst | null> {
-  if (!internationalDigits(text)) return null
+async function phoneFirst(state: AgentState, io: RunnerIO, call: ToolCall, typed: string): Promise<PhoneFirst | null> {
+  // (Decision 32 (a): beside a dial control, the exact national part of the person's international number — said,
+  // answered or saved — is that number: the control is set from it. Anywhere else, national digits go in as before.)
+  const asKnown = !internationalDigits(typed) && !!state.phoneKnown && knownNational(state.phoneKnown, typed)
+  if (!internationalDigits(typed) && !asKnown) return null
+  const text = asKnown ? state.phoneKnown! : typed
   const map = await io.map({}).catch(() => null)
   const field = map?.items.find((i) => i.id === call.id)
   if (!map || !field || !(field.type === "tel" || contactField(field) === "phone" || (call.tool === "fill" && keyKind(call.key ?? "") === "phone"))) return null
   const dial = dialControl(map, field)
+  if (asKnown && !dial) return null
   if (dial) {
     // (15f: the control's own full list on the page, through the hands — the map keeps only its first 30 options. 15a
     // amended: the page's own selection stands only while this task hasn't touched the control.)
@@ -593,8 +608,21 @@ async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict:
   // its own rules give — the number's code, the device's region, the code's main territory — whatever the model named.)
   const dialPick = !opening && call.tool === "select" && call.id && state.phoneKnown ? await dialOwn(state, io, call) : null
   const acting: ToolCall = phone ? { ...doing, text: phone.text, leave: true } : dialPick ? dialPick.call : doing
+  // (Decision 25d, the director after b7d7ee97: while the day stands by the device's own press, a press of the model's
+  // that isn't a time slot — a pager arrow, «next», a tab — after which the page shows times or days it didn't show
+  // before, on the page the press was made on, ends it: the next booking step says «not confirmed».)
+  const watchDay = !opening && !!state.dayByPress && !!state.dayByPressAt && (call.tool === "click" || call.tool === "go" || call.tool === "select") && !looksLikeSlot(call.expect?.label ?? "")
+  const dayBefore = watchDay ? await io.map({}).catch(() => null) : null
   let result = opening ? await io.open!(opening.url).then(() => ({ ok: true, navigated: true, note: "the page went on" }) as StepResult, () => ({ ok: false, note: "it couldn't be opened" }) as StepResult) : await io.act(acting)
   if (phone && result) result = await phoneAfter(state, io, call, doing.text ?? "", phone, result)
+  if (watchDay && dayBefore && result?.ok && pageKey(dayBefore.url) === state.dayByPressAt!.page) {
+    const after = await io.map({}).catch(() => null)
+    if (after && pageKey(after.url) === state.dayByPressAt!.page && dayMoved(dayView(dayBefore, state.dayByPress!), dayView(after, state.dayByPress!))) {
+      state.noteNext = `the page now shows other times or days than before this press: ${dayWords(state.dayByPress!)}, the day the device pressed, isn't confirmed any more — set it again (set_dates) before the booking's step`
+      state.dayByPress = undefined
+      state.dayByPressAt = undefined
+    }
+  }
   // (A booking press the page bounced — a field marked invalid right after it — read before any retry changes it.)
   const bounceMap = booking && result?.ok && call.tool !== "fill" && state.plan?.booking ? await io.map({}).catch(() => null) : null
   const bounce = bounceMap?.items.find((i) => i.state?.includes("invalid") && i.lock !== "secret" && (i.role === "textbox" || i.role === "combobox" || i.role === "select"))
@@ -693,7 +721,10 @@ async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict:
   // page's nearest day beyond the window — the true question then passes.
   if (!idle && result.ok && call.tool === "click" && pressed && state.plan?.booking && !result.opened) {
     const walked = await walkEmptyDays(state, io, pressed)
-    if (walked) state.log[state.log.length - 1].result += `; ${walked}`
+    // (Decision 36 (d, e): the walk's presses by label, and the chosen service read again after them.)
+    const said = devicePressNote(state)
+    const moved = said ? await serviceReread(state, io) : ""
+    if (walked || said) state.log[state.log.length - 1].result += `${walked ? `; ${walked}` : ""}${said}${moved}`
   }
   // The booking's last press went: what it booked is the days the page showed then (the «done» may leave them out).
   if (verdict.cls === "confirm" && verdict.reason === "submit" && result.ok && state.daysAtPress) state.bookedDays = state.daysAtPress
@@ -1041,7 +1072,7 @@ function rowName(row: string, label: string): string {
  *  names it, no card approved another): then it's the person's card. A row that fits is noted as the one pressed. */
 async function serviceOther(state: AgentState, io: RunnerIO, map: PageMap, call: ToolCall, item: MapItem | undefined, verdict: StepVerdict): Promise<boolean> {
   if ((call.tool !== "click" && call.tool !== "go") || !item || state.serviceOK) return false
-  // (Decision 19h, the director after round 146's Treatwell runs: the card is only about choosing a service — a press in
+  // (Decision 19h, the director after round 146's runs on a salon site: the card is only about choosing a service — a press in
   // the service list before the plan's service is chosen in this task. Never once a row is chosen (the device's match,
   // the person's answer or an approved card), never the booking's own press or a payment, never a details form's button:
   // «Paga direttamente in sede € 25 Completa la prenotazione» after «Piega» was read as another service's row.)
@@ -1057,13 +1088,24 @@ async function serviceOther(state: AgentState, io: RunnerIO, map: PageMap, call:
   const label = item.label.trim()
   if (!label || isDateLabel(label) || looksLikeSlot(label) || /^\d{1,2}[:.]\d{2}/.test(label)) return false
   let row = SERVICE_LIKE.test(label) ? label : ""
+  let near = ""
+  // (A row the device's own scan read on this page — decision 35's rows — is that control's row.)
+  if (!row && call.id && state.serviceRows?.page === pageKey(map.url)) row = state.serviceRows.found?.find((x) => x.id === call.id)?.text ?? ""
   if (!row && label.length <= 40 && call.id) {
     const r = await io.act({ tool: "rowtext", id: call.id, why: "" }).catch(() => null)
     row = r?.ok && typeof r.data === "string" ? r.data : ""
+    near = r?.ok && typeof r.near === "string" ? r.near : ""
+  }
+  // (Decision 35 (c): a press on a service list whose row the hands can't read — rows sharing one box — is never «the
+  // plan's service»: the person's card, worded as not read, with the words just before the control.)
+  if (!row && call.id && r35ServiceList(state, map)) {
+    state.serviceOffer = { asked: terms[0], row: (near || label).slice(0, 80), unread: true }
+    return true
   }
   if (!row || !SERVICE_LIKE.test(row)) return false
   if (terms.some((t) => termFits(row, t))) {
     state.servicePressed = row.slice(0, 80)
+    state.serviceChosenId = call.id
     state.serviceChoosing = { row: rowName(row, label), asked: terms[0], id: call.id }
     return false
   }
@@ -1071,8 +1113,19 @@ async function serviceOther(state: AgentState, io: RunnerIO, map: PageMap, call:
   if ((state.replies ?? []).some((r) => r.trim().length >= 3 && termFits(row, r))) {
     state.serviceOK = row.slice(0, 80)
     state.servicePressed = state.serviceOK
+    state.serviceChosenId = call.id
     state.serviceChoosing = { row: rowName(row, label), asked: "", id: call.id }
     return false
+  }
+  // (Decision 30: the closest row that matches the service without one of its words is offered first — the card is
+  // about it, and the press on yes is its own control; one the person said no to isn't offered again.)
+  const declined = state.serviceDeclined ?? []
+  const pick = (state.serviceRows?.page === pageKey(map.url) ? state.serviceRows.closest ?? [] : []).find((c) => !declined.includes(c.text))
+  if (pick && pick.id !== call.id && !declined.includes(row.slice(0, 80))) {
+    call.id = pick.id
+    call.expect = { label: pick.label, role: "button" }
+    state.serviceOffer = { asked: terms[0], row: pick.text, id: pick.id }
+    return true
   }
   state.serviceOffer = { asked: terms[0], row: row.slice(0, 80) }
   return true
@@ -1093,6 +1146,47 @@ export function servicePage(map: PageMap): boolean {
   return durations >= 3 || prices >= 3
 }
 
+/** Decision 36 (d): the presses the device made itself since the last line, said in that line; emptied. */
+function devicePressNote(state: AgentState): string {
+  const p = state.devicePressed ?? []
+  state.devicePressed = []
+  return p.length ? `; the device pressed ${p.map((l) => `«${l.slice(0, 40)}»`).join(", ")} itself` : ""
+}
+
+/** Decision 36 (e): after the device's own presses, the chosen service is read again — its control's row, and any other
+ *  service row the page now shows chosen. A change is said, and the service is to be chosen again. "" when nothing moved. */
+async function serviceReread(state: AgentState, io: RunnerIO): Promise<string> {
+  if (!state.servicePressed || state.serviceUnread) return ""
+  const was = state.servicePressed
+  const norm = (x: string) => x.replace(/\s+/g, " ").trim().toLocaleLowerCase().slice(0, 40)
+  let now = ""
+  if (state.serviceChosenId) {
+    const r = await io.act({ tool: "rowtext", id: state.serviceChosenId, why: "" }).catch(() => null)
+    now = r?.ok && typeof r.data === "string" ? r.data : ""
+    if (!r?.ok || (now && norm(now) !== norm(was))) {
+      state.servicePressed = undefined
+      state.serviceChosenId = undefined
+      return `; the service chosen before («${was.slice(0, 60)}») ${now ? `now reads «${now.slice(0, 60)}»` : "isn't on the page any more"}: choose the plan's service again before the booking`
+    }
+  }
+  const map = await io.map({}).catch(() => null)
+  for (const it of (map?.items ?? []).filter((i) => i.state?.some((x) => x === "selected" || x === "pressed" || x === "checked") && !isDateLabel(i.label) && !looksLikeSlot(i.label) && i.id !== state.serviceChosenId).slice(0, 5)) {
+    const r = await io.act({ tool: "rowtext", id: it.id, why: "" }).catch(() => null)
+    const row = r?.ok && typeof r.data === "string" ? r.data : ""
+    if (row && SERVICE_LIKE.test(row) && norm(row) !== norm(was)) {
+      state.servicePressed = undefined
+      state.serviceChosenId = undefined
+      return `; the page now shows «${row.slice(0, 60)}» chosen, not the service chosen before («${was.slice(0, 60)}»): choose the plan's service again before the booking`
+    }
+  }
+  return ""
+}
+
+/** Decision 35 (c): the page is a service list for this task — the device's scan said so, or the map shows one. */
+function r35ServiceList(state: AgentState, map: PageMap): boolean {
+  return state.serviceRows?.page === pageKey(map.url) ? !!state.serviceRows.service : servicePage(map)
+}
+
 /** Decision 19: the rows of the page naming the plan's service (the hands look through the whole page), up to five, with
  *  their own controls; none — one line naming the page's groups. Once a page; its rows stay in the page's map. */
 async function serviceRowsOn(state: AgentState, io: RunnerIO, map: PageMap): Promise<void> {
@@ -1104,14 +1198,47 @@ async function serviceRowsOn(state: AgentState, io: RunnerIO, map: PageMap): Pro
     // the map's text holds the screen's paragraphs only, not a list's rows drawn far below.)
     if (!terms.length || venuesOn(map).length >= 3) return
     const r = await io.act({ tool: "rows", words: terms, why: "" }).catch(() => null)
-    let found: { rows: Array<{ text: string; id: string; label: string }>; groups: string[]; near?: Array<{ text: string; id: string; label: string }>; service?: number } | null = null
-    try {
-      found = r?.ok && r.data ? JSON.parse(r.data) : null
-    } catch {
-      found = null
+    type Found = { rows: Array<{ text: string; id: string; label: string }>; groups: string[]; near?: Array<{ text: string; id: string; label: string; score?: number }>; service?: number; words?: number; closed?: Array<{ id: string; name: string }> }
+    const parse = (x: StepResult | null): Found | null => {
+      try {
+        return x?.ok && x.data ? JSON.parse(x.data) : null
+      } catch {
+        return null
+      }
     }
+    let found = parse(r)
     if (!found) return
-    const rows = found.rows.filter((x) => terms.some((t) => termFits(x.text, t))).slice(0, 5)
+    let rows = found.rows.filter((x) => terms.some((t) => termFits(x.text, t))).slice(0, 5)
+    // Decision 29 (round 147, the director after a salon site's closed service groups): no row names the service and
+    // the list has closed groups — the device opens the one whose name shares a word with the service's first, then the
+    // others one by one (six at most), the whole page looked through again after each; never a link to another page,
+    // never a press the classifier doesn't call free. No model step.
+    const opened: string[] = []
+    // (A service list's groups: on a page the hands or the map tell is a service list, or a run of two or more closed
+    // groups — a page's single collapsed box isn't one.)
+    if (!rows.length && found.closed?.length && (found.closed.length >= 2 || (found.service ?? 0) >= 3 || servicePage(map))) {
+      const fold = (x: string) => x.toLocaleLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")
+      const termWords = [...new Set(terms.flatMap((t) => fold(t).split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length >= 3).map((w) => w.replace(/s$/u, "")))]
+      const shares = (name: string) => termWords.some((w) => fold(name).includes(w))
+      const order = [...found.closed.filter((g) => shares(g.name)), ...found.closed.filter((g) => !shares(g.name))].slice(0, 6)
+      for (const g of order) {
+        const probe = { ...map, items: [...map.items.filter((i) => i.id !== g.id), { id: g.id, role: "button", label: g.name } as MapItem] }
+        const c: ToolCall = { tool: "click", id: g.id, why: "" }
+        if (classify(c, { map: probe, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) }).cls !== "free") continue
+        const res = await io.act(c).catch(() => null)
+        if (!res?.ok) continue
+        opened.push(g.name)
+        // (Decision 36 (d): the device's own press, in the task's log with its label.)
+        state.log.push({ call: { tool: "click", id: g.id, why: "" }, target: `button "${g.name.slice(0, 60)}"`, result: `the device opened the service list's closed group «${g.name.slice(0, 40)}» itself` })
+        if (res.navigated) break
+        const again = parse(await io.act({ tool: "rows", words: terms, why: "" }).catch(() => null))
+        if (!again) continue
+        found = { ...again, closed: found.closed }
+        rows = again.rows.filter((x) => terms.some((t) => termFits(x.text, t))).slice(0, 5)
+        if (rows.length) break
+      }
+    }
+    const openedLine = opened.length ? `the device opened the service list's closed groups itself (${opened.map((n) => `«${n.slice(0, 40)}»`).join(", ")}); ` : ""
     // (Not a service list — fewer than three rows with a duration or a price, by the hands or by the map's text — and no
     // row naming the service: nothing to say; remembered for this page.)
     if (!rows.length && (found.service ?? 0) < 3 && !servicePage(map)) {
@@ -1119,15 +1246,20 @@ async function serviceRowsOn(state: AgentState, io: RunnerIO, map: PageMap): Pro
       return
     }
     const near = rows.length ? [] : (found.near ?? []).slice(0, 5)
+    // Decision 30 (round 147): no row carries the service's full name, but rows match it without one of its words
+    // («Classic … : Coupe · 30 min · 35 €» for «coupe homme») — the closest, up to three, by the words they share; a row
+    // sharing none is never one of them. The card offers the first of them first; the person's yes makes it the service.
+    const need = Math.max(1, (found.words ?? 1) - 1)
+    const closest = near.filter((x) => (x.score ?? 0) >= need).slice(0, 3).map((x) => ({ id: x.id, text: x.text.slice(0, 80), label: x.label.slice(0, 60) }))
     const items: MapItem[] = [...rows, ...near].map((x) => ({ id: x.id, role: "button", label: x.label.slice(0, 60) }) as MapItem)
     // (19g: none names it — never a choice of the model's own: the person is asked, with the nearest rows.)
-    const line = rows.length
+    const line = openedLine + (rows.length
       ? `the device looked through the whole page for «${terms[0]}»: ${rows.map((x) => `«${x.text.slice(0, 90)}» — its button #${x.id}`).join("; ")}. Press the one that fits (its own button) to go on; no need to read the page again`
-      : `the device looked through the whole page for «${terms.slice(0, 3).join("», «")}»: no row names it.${near.length ? ` Its nearest rows: ${near.map((x) => `«${x.text.slice(0, 80)}»`).join("; ")}.` : found.groups.length ? ` The page's groups: ${found.groups.slice(0, 10).map((g) => `«${g.slice(0, 40)}»`).join(", ")}.` : ""} Don't choose another service yourself: ask the person now (ask_user) whether one of ${near.length ? "those rows" : "the page's services"} will do — those as the choices, and «none of these» in their language`
+      : `the device looked through the whole page for «${terms.slice(0, 3).join("», «")}»: no row names it.${near.length ? ` Its nearest rows: ${near.map((x) => `«${x.text.slice(0, 80)}»`).join("; ")}.` : found.groups.length ? ` The page's groups: ${found.groups.slice(0, 10).map((g) => `«${g.slice(0, 40)}»`).join(", ")}.` : ""} Don't choose another service yourself: ask the person now (ask_user) whether one of ${near.length ? "those rows" : "the page's services"} will do — those as the choices, and «none of these» in their language${closest.length ? `. The rows that match it without one of its words, the closest first: ${closest.map((x) => `«${x.text}»`).join("; ")}` : ""}`)
     if (!rows.length) state.serviceNone = { near: near.map((x) => x.text.slice(0, 80)) }
     // (Decision 28c: the list's other venues whose lines name the service, after one question at most.)
     const others = rows.length ? [] : (state.serviceVenues ?? []).filter((n) => !termFits(map.title ?? "", n))
-    state.serviceRows = { page, items, line: others.length ? `${line}. If the person has none of these, leave this place: the list's other places whose lines name «${terms[0]}» — ${others.slice(0, 4).map((n) => `«${n}»`).join(", ")}` : line, service: true }
+    state.serviceRows = { page, items, ...(closest.length ? { closest } : {}), ...(rows.length ? { found: rows.map((x) => ({ id: x.id, text: x.text.slice(0, 160) })) } : {}), line: others.length ? `${line}. If the person has none of these, leave this place: the list's other places whose lines name «${terms[0]}» — ${others.slice(0, 4).map((n) => `«${n}»`).join(", ")}` : line, service: true }
     if (!state.refused) state.refused = line
     else state.noteNext = line
   }
@@ -1196,7 +1328,13 @@ export function dateControlShown(map: PageMap): boolean {
 }
 
 export function unsetDays(state: AgentState, map: PageMap): string | null {
-  return bookingDays(state, map) ? null : daysRefusal(state)
+  if (bookingDays(state, map)) return null
+  // (25e: a details page naming another day — said in the line.)
+  const b = state.plan?.booking
+  // (The booking's day: the one the device landed on in the window, else the plan's.)
+  const day = state.picked?.date ?? b?.date
+  const other = day && !b?.dateEnd ? detailsOtherDay(map, day) : null
+  return other ? `not confirmed: this page names ${other.slice(0, 2).map(dayWords).join(", ")}, not the booking's day (${dayWords(day!)}): ${daysRefusal(state)}` : daysRefusal(state)
 }
 
 /**
@@ -1256,13 +1394,36 @@ const pause = (ms: number) => (ms > 0 ? new Promise<void>((res) => setTimeout(re
  *  or text; or, on a page with no chosen-day control or summary (no other day shown set), the day whose own control the
  *  device's last date action pressed while the page then showed that day's times, with no other date action since. */
 export function pageShowsDay(state: AgentState, map: PageMap, iso: string): boolean {
-  return showsDay(map, iso) || (state.dayByPress === iso && !otherDaySet(map, iso))
+  return showsDay(map, iso) || (state.dayByPress === iso && !otherDaySet(map, iso) && !detailsOtherDay(map, iso))
+}
+
+/** Decision 25e (the director after b7d7ee97): on a page with the person's fields, the page's own summary outranks the
+ *  device's press — its text names days and the booking's day isn't among them. The days it names, or null. */
+export function detailsOtherDay(map: PageMap, iso: string): string[] | null {
+  if (!map.items.some((i) => !!i.lock)) return null
+  const named = daysInText(map.text ?? "", iso)
+  return named.length && !named.includes(iso) ? named : null
+}
+
+/** Decision 25d: what a page shows of its days — its time labels, its day labels and the days its text names — to tell
+ *  whether a press moved the day under the device's own day press. */
+export function dayView(map: PageMap, iso: string): string {
+  const labels = map.items.filter((i) => i.label.length <= 40 && (looksLikeSlot(i.label) || isDateLabel(i.label))).map((i) => (isDateLabel(i.label) ? dayOf(i.label, iso) ?? i.label.trim() : i.label.trim()))
+  return [...new Set([...labels, ...daysInText(map.text ?? "", iso)])].sort().join("|")
+}
+
+/** 25d: the page after a press shows times or days it didn't show before it — the day may have moved. A details page
+ *  showing the same day and time (a subset), a staff choice keeping the times: not moved. */
+export function dayMoved(before: string, after: string): boolean {
+  const had = new Set(before.split("|").filter(Boolean))
+  return after.split("|").filter(Boolean).some((x) => !had.has(x))
 }
 
 /** Another day than this one set on the page: a date field's value, or a day control marked chosen. */
 function otherDaySet(map: PageMap, iso: string): boolean {
   if (widgetDay(map, iso)) return true
-  return map.items.some((i) => i.label.length <= 60 && isDateLabel(i.label) && !!i.state?.some((x) => x === "selected" || x === "checked" || x === "pressed" || x === "current") && dayOf(i.label, iso) !== null && dayOf(i.label, iso) !== iso)
+  // (Decision 31: another day's text header with its times open shows that day.)
+  return map.items.some((i) => i.label.length <= 60 && isDateLabel(i.label) && !!i.state?.some((x) => x === "selected" || x === "checked" || x === "pressed" || x === "current" || x === "expanded") && dayOf(i.label, iso) !== null && dayOf(i.label, iso) !== iso)
 }
 
 /** The map as it goes to the server: the page's amounts stay on the device (they're for its own price check). */
@@ -1629,6 +1790,7 @@ async function walkEmptyDays(state: AgentState, io: RunnerIO, pressed: string): 
     if (classify(c, ctx(map)).cls !== "free") break
     const r = await io.act(c).catch(() => null)
     if (!r?.ok) break
+    state.devicePressed = [...(state.devicePressed ?? []), next.item.label]
     if (r.navigated) await io.waitPage().catch(() => {})
     const now = await io.map({}).catch(() => null)
     if (!now) break
@@ -1639,7 +1801,10 @@ async function walkEmptyDays(state: AgentState, io: RunnerIO, pressed: string): 
       state.lastDateId = next.item.id
       state.sawDate = true
       // (A page that marks no day chosen: the walk's own press on the day, with its times, shows it.)
-      if (!showsDay(now, next.date) && !otherDaySet(now, next.date)) state.dayByPress = next.date
+      if (!showsDay(now, next.date) && !otherDaySet(now, next.date)) {
+        state.dayByPress = next.date
+        state.dayByPressAt = { page: pageKey(now.url), view: dayView(now, next.date) }
+      }
       return `${empty.map(dayWords).join(", ")} ${empty.length > 1 ? "show" : "shows"} no free time in the asked hours, so the device pressed the next days in the window itself: ${dayWords(next.date)} shows ${times.slice(0, 6).join(", ")} — it's the chosen day now`
     }
     empty.push(next.date)
@@ -1805,7 +1970,7 @@ export function recapOf(state: AgentState, map: PageMap, always = false): Recap 
     ...(terms ? { terms: terms.slice(0, 220) } : {}),
     ...(state.bounced ? { again: { field: state.bounced.field.slice(0, 60), ...(state.staleFix?.to ? { to: state.staleFix.to.slice(0, 60) } : {}) } } : {}),
     ...(state.servicePressed ? { service: state.servicePressed.slice(0, 80) } : {}),
-    ...(state.serviceOK && state.serviceOffer ? { serviceOther: state.serviceOffer.asked.slice(0, 60) } : {}),
+    ...(state.serviceOK && state.serviceOffer && !state.serviceUnread ? { serviceOther: state.serviceOffer.asked.slice(0, 60) } : {}),
     ...(price ? { price } : {})
   }
 }
@@ -2278,7 +2443,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     state.step++
     if (reply.strong) state.strongUsed++
     const call = reply.call
-    const target = reply.target ?? null
+    let target = reply.target ?? null
     // set_dates: the device sets the booking's dates itself (setdates.ts); the plan's days only.
     if (call.tool === "set_dates") {
       await datesStep(state, io, map, call)
@@ -2671,11 +2836,16 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // «the page has no X. Choose Y instead?» — never the plan's permission, never a refusal.)
     const other19 = verdict.cls === "free" || verdict.cls === "confirm" ? await serviceOther(state, io, map, call, seenItem, verdict) : false
     if (other19) verdict = { cls: "confirm", reason: "service_other" }
+    // (Decision 30: the card moved to the closest row — its own control is what the person's yes presses.)
+    if (other19 && state.serviceOffer?.id === call.id && call.expect) target = `button "${call.expect.label}"`
     if (state.readDevice && call.tool === "type" && verdict.cls === "free" && !saidInWords(words(state), call.text ?? "")) verdict = { cls: "confirm", reason: "device_data" }
     // A contact field takes only what the person said, answered or saved — never a value made up or derived (127: «Alex»
     // typed into Name, taken from the e-mail just given).
     const typedKind = verdict.cls !== "blocked" && call.tool === "type" && seenItem && (call.text ?? "").trim() ? contactField(seenItem) : null
-    if (typedKind && !saidInWords(words(state), call.text ?? "") && !liveEntries(entries).some((e) => normalizeValue(e.value) === normalizeValue(call.text ?? ""))) {
+    // (Decision 32 (b): the exact national form of the person's international number — without its code, with or without
+    // one trunk 0 — is their number; a one-digit difference is still refused.)
+    const nationalOfKnown = typedKind === "phone" && !!state.phoneKnown && knownNational(state.phoneKnown, call.text ?? "")
+    if (typedKind && !nationalOfKnown && !saidInWords(words(state), call.text ?? "") && !liveEntries(entries).some((e) => normalizeValue(e.value) === normalizeValue(call.text ?? ""))) {
       const has = liveEntries(entries).some((e) => contactKind(modelKey(e)) === typedKind)
       const why = `«${(call.text ?? "").slice(0, 40)}» isn't in the person's words, their answers or <saved>: never make up or derive a ${typedKind}; ${has ? `fill the saved ${typedKind} (fill with its key)` : `ask_user for their ${typedKind} once`}`
       rule(state, "made_up")
@@ -2805,7 +2975,10 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
         state.refused = over.why
         continue
       }
-      const entering = !!seenItem && entryPress(seenItem) && !dateControlShown(map)
+      // (A booking word that only enters a flow is let through — but never on the booking's last page: a page with the
+      // person's fields filled or a payment is where the day is checked, whatever its button says. Round 148's tests: a
+      // details page's «Book», with no date control on it, skipped the day check.)
+      const entering = !!seenItem && entryPress(seenItem) && !dateControlShown(map) && !lastPressPage(map)
       // (Decision 25: the page shows other days than the booking's: the device sets them again itself, once — the
       // address first, then the controls — and reads the page; only then does the model hear what it shows.)
       const wrongDays = !entering && !state.datesRepaired && lastPressPage(map) && unsetDays(state, map) ? otherShown(map, state.plan.booking.date, state.plan.booking.dateEnd) ?? (otherDaySet(map, state.plan.booking.date) ? "another day marked chosen" : null) : null
@@ -3088,6 +3261,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   const b = state.plan?.booking
   // (Another date action: the last day press no longer stands for the page's day.)
   state.dayByPress = undefined
+  state.dayByPressAt = undefined
   if (!b) {
     state.log.push({ call, result: "set_dates is for a booking's days: there's no booking in this task" })
     return null
@@ -3108,6 +3282,15 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   const nights = b.dateEnd ? Math.max(1, Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000)) : DAY_KINDS.has(b.kind) ? nightsIn(state.request) : 0
   let current = map
   const ctx = (m: PageMap) => ({ map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(m.url)), policy: io.policy, booking: bookingPlan(state) })
+  // (Decision 36 (e): the device never presses a list's choice while setting dates — a control that isn't a day or a time
+  // whose row has a price or a duration.)
+  const listChoice = async (item: MapItem): Promise<boolean> => {
+    if (isDateLabel(item.label) || looksLikeSlot(item.label) || item.type === "date") return false
+    const r = await io.act({ tool: "rowtext", id: item.id, why: "" }).catch(() => null)
+    const row = r?.ok && typeof r.data === "string" ? r.data : ""
+    return !!row && SERVICE_LIKE.test(row)
+  }
+  state.devicePressed = []
   const dio: DatesIO = {
     map: async () => {
       const m = await io.map({}).catch(() => null)
@@ -3117,16 +3300,25 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
     press: async (item) => {
       const c: ToolCall = { tool: "click", id: item.id, why: "", expect: { label: item.label, role: item.role } }
       if (classify(c, ctx(current)).cls !== "free") return "not free"
+      if (await listChoice(item)) return "not free"
       const r = await io.act(c).catch(() => null)
+      if (r?.ok) state.devicePressed = [...(state.devicePressed ?? []), item.label]
       return r?.ok ? "done" : "failed"
     },
     // (Decision 17: the date form's own search or apply, and the same-site page it opens in a new tab, opened here.)
     pressOpening: async (item) => {
       const c: ToolCall = { tool: "click", id: item.id, why: "", expect: { label: item.label, role: item.role } }
       if (classify(c, ctx(current)).cls !== "free") return { r: "not free" }
+      if (await listChoice(item)) return { r: "not free" }
       const r = await io.act(c).catch(() => null)
+      if (r?.ok) state.devicePressed = [...(state.devicePressed ?? []), item.label]
       if (r?.navigated) await io.waitPage().catch(() => {})
       return { r: r?.ok ? "done" : "failed", ...(r?.opened ? { opened: r.opened } : {}) }
+    },
+    // (Decision 36 (b): the control's row, as the hands read it.)
+    rowOf: async (item) => {
+      const r = await io.act({ tool: "rowtext", id: item.id, why: "" }).catch(() => null)
+      return r?.ok && typeof r.data === "string" ? r.data : ""
     },
     openHere: async (url) => {
       if (!io.open || !sameSite(hostOf(url), hostOf(current.url))) return false
@@ -3136,6 +3328,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
       const c: ToolCall = { tool: "type", id: item.id, text, mode: "replace", why: "", expect: { label: item.label, role: item.role } }
       if (classify(c, ctx(current)).cls !== "free") return "not free"
       const r = await io.act(c).catch(() => null)
+      if (r?.ok) state.devicePressed = [...(state.devicePressed ?? []), `${item.label}: ${text}`]
       return r?.ok ? "done" : "failed"
     },
     stopped: async () => !!(await io.isStopped?.().catch(() => false))
@@ -3168,7 +3361,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
     let seen = await io.map({}).catch(() => null)
     let ok = shown(seen)
     // (Decision 25–26, amended: the page is judged once it has settled — read again after its load and a short wait —
-    // before the device says «not confirmed»: booking and agoda were read before their search had drawn the days.)
+    // before the device says «not confirmed»: two stay lists were read before their search had drawn the days.)
     if (!ok) {
       await io.waitPage().catch(() => {})
       await pause(io.settleMs ?? 900)
@@ -3179,8 +3372,9 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
     // on the day's control, with the day's times shown, is how it shows the day; any other date action ends it. A page
     // that shows its chosen day by its own controls never goes by the press.)
     let byPress = false
-    if (!ok && !endNow && r.pressedDay === landed && seen && !otherDaySet(seen, landed)) {
+    if (!ok && !endNow && r.pressedDay === landed && seen && !otherDaySet(seen, landed) && !detailsOtherDay(seen, landed)) {
       state.dayByPress = landed
+      state.dayByPressAt = { page: pageKey(seen.url), view: dayView(seen, landed) }
       ok = byPress = true
     }
     r = { ...r, line: `${r.line}; ${ok ? `the page shows ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set${byPress ? " (its times, after the device's own press on that day: the page marks no day chosen)" : ""}` : `not confirmed: the page doesn't show ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set — the booking's step isn't pressed until it does`}` }
@@ -3192,7 +3386,10 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   }
   // The person sees the day it landed on, in their words, when it moved off the request's first day.
   const moved = r.landed && r.landed !== b.date ? `${dayWords(r.landed)}: ${dayWords(b.date)}${r.full.length > 1 ? ` – ${dayWords(r.full[r.full.length - 1])}` : ""} ${r.full.length > 1 ? "were" : "was"} full` : ""
-  state.log.push({ call: { ...call, date: from }, result: `${auto ? "the device went to the day itself: " : ""}${r.line}` })
+  // (Decision 36 (d, e): the device's own presses in this step's line, and the chosen service read again after them.)
+  const said = devicePressNote(state)
+  const reread = said ? await serviceReread(state, io) : ""
+  state.log.push({ call: { ...call, date: from }, result: `${auto ? "the device went to the day itself: " : ""}${r.line}${said}${reread}` })
   state.lines.push(line({ ...call, date: r.landed ?? from }, { cls: "free", reason: "dates" }, null, !r.fallback && !r.stopped, moved || undefined))
   if (r.stopped) state.status = "stopped"
   return r
@@ -3504,9 +3701,15 @@ export async function answer(state: AgentState, io: RunnerIO, a: Answer, chosen?
       for (const l of lines) await perform(state, io, { tool: "fill", id: l.id, key: l.key, why: l.id === call.id ? call.why : "" }, verdict, l.id === call.id ? target : `field "${l.label}"`, l.value)
     } else {
       // (19g: yes to another service's row — it's the plan's service from now on.)
-      if (verdict.reason === "service_other" && pending.serviceOther) {
+      if (verdict.reason === "service_other" && pending.serviceOther?.unread) {
+        // (Decision 35 (c): yes to a press whose row wasn't read — the person's; the recap names no service.)
+        state.serviceOK = pending.serviceOther.row
+        state.serviceUnread = true
+        state.serviceNone = undefined
+      } else if (verdict.reason === "service_other" && pending.serviceOther) {
         state.serviceOK = pending.serviceOther.row
         state.servicePressed = pending.serviceOther.row
+        state.serviceChosenId = call.id
         state.serviceChoosing = { row: pending.serviceOther.row, asked: "", id: call.id }
         state.serviceNone = undefined
         if (state.plan?.booking) state.plan.booking.serviceNamed = pending.serviceOther.row.slice(0, 60)
@@ -3527,8 +3730,9 @@ export async function answer(state: AgentState, io: RunnerIO, a: Answer, chosen?
     // (19g: no to another service's row — the question with the page's nearest rows, or the task's honest end.)
     const otherNo = verdict.reason === "service_other" && pending.serviceOther
     const elsewhere = otherNo ? (state.serviceVenues ?? []).slice(0, 4) : []
-    state.log.push({ call, target: target ?? undefined, result: otherNo ? `the person said no to «${pending.serviceOther!.row.slice(0, 60)}» instead of «${pending.serviceOther!.asked.slice(0, 40)}»: book no other service; ${elsewhere.length ? `leave this place — the list's places whose lines name it: ${elsewhere.map((n) => `«${n}»`).join(", ")} (open one of those)` : "ask them which one will do (ask_user, the page's nearest rows and «none of these»), or end with what you found"}` : "the person said no" })
+    state.log.push({ call, target: target ?? undefined, result: otherNo && pending.serviceOther!.unread ? `the person said no: that press's row couldn't be read (words before it: «${pending.serviceOther!.row.slice(0, 60)}»), and they didn't take it as «${pending.serviceOther!.asked.slice(0, 40)}»: press a row that names it, or ask them which one will do (ask_user, the page's nearest rows and «none of these»)` : otherNo ? `the person said no to «${pending.serviceOther!.row.slice(0, 60)}» instead of «${pending.serviceOther!.asked.slice(0, 40)}»: book no other service; ${elsewhere.length ? `leave this place — the list's places whose lines name it: ${elsewhere.map((n) => `«${n}»`).join(", ")} (open one of those)` : "ask them which one will do (ask_user, the page's nearest rows and «none of these»), or end with what you found"}` : "the person said no" })
     if (otherNo) state.serviceNone = { near: state.serviceNone?.near ?? [], asked: false }
+    if (otherNo && !pending.serviceOther?.unread) state.serviceDeclined = [...(state.serviceDeclined ?? []), pending.serviceOther!.row.slice(0, 80)].slice(-8)
     state.lines.push(line(call, verdict, target, false))
   }
   await io.save(state)

@@ -3272,6 +3272,9 @@
  "agentStepServiceOther": {
   "message": "页面上没有“{0}”。改选“{1}”吗？"
  },
+ "agentStepServiceUnread": {
+  "message": "看不出这个按钮选的是哪项服务（旁边的字：“{1}”）。把它选为“{0}”吗？"
+ },
  "agentRecapService": {
   "message": "服务：{0}"
  },
