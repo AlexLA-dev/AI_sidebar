@@ -534,7 +534,7 @@ function pressable(el: Element): boolean {
  * (its «Choose» / «Book» or the row itself when it's one link), up to five; and the page's headings, for the line when
  * none names it. The controls found get map numbers (promote) so the next map has them.
  */
-export function rowsOn(doc: Document, terms: string[]): { rows: Array<{ text: string; id: string; label: string }>; groups: string[]; near: Array<{ text: string; id: string; label: string }>; service: number } {
+export function rowsOn(doc: Document, terms: string[]): { rows: Array<{ text: string; id: string; label: string }>; groups: string[]; near: Array<{ text: string; id: string; label: string; score: number }>; service: number; words: number; closed: Array<{ id: string; name: string }> } {
   const words = terms.map((t) => t.trim()).filter(Boolean)
   const rows: Array<{ text: string; id: string; label: string }> = []
   const seenText = new Set<string>()
@@ -582,7 +582,64 @@ export function rowsOn(doc: Document, terms: string[]): { rows: Array<{ text: st
   // (Decision 19g: none names it — the rows nearest to it, by the words they share with the terms, for the person's
   // question; each with its own control.)
   const scan = catalog(doc, words)
-  return { rows, groups, near: rows.length ? [] : scan.near, service: scan.service }
+  return { rows, groups, near: rows.length ? [] : scan.near, service: scan.service, words: scan.words, closed: rows.length ? [] : closedGroups(doc) }
+}
+
+const GROUP_HEAD = "h2, h3, h4, h5, [role=heading]"
+
+/**
+ * Decision 29 (round 147, the director after a salon site's service list drawn as closed groups — COUPE, BARBE, FORFAITS —
+ * whose rows appear only once a group's heading is pressed): the page's closed groups, in page order, up to 14. A group
+ * is a heading or a control that opens rows below it: marked aria-expanded="false", or followed by a hidden or empty box,
+ * or by the next group's heading straight away (a run of headings with nothing shown under them). Never a link to
+ * another page, never in the page's nav, header or footer. Each one's own control (the heading, or the pressable box
+ * around it) gets a map number.
+ */
+export function closedGroups(doc: Document): Array<{ id: string; name: string }> {
+  const view = doc.defaultView
+  const textOf = (el: Element) => ((el as HTMLElement).innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim()
+  const shown = (el: Element) => {
+    if (el.hasAttribute("hidden") || el.getAttribute("aria-hidden") === "true") return false
+    const st = view?.getComputedStyle(el)
+    if (st && (st.display === "none" || st.visibility === "hidden")) return false
+    const r = el.getBoundingClientRect()
+    return r.height >= 2
+  }
+  // (Nothing shown under it: a hidden box, an empty one, or the next group's own heading.)
+  const nothingUnder = (el: Element) => {
+    let next: Element | null = null
+    for (let n: Element | null = el, k = 0; n && k < 3 && !next; n = n.parentElement, k++) next = n.nextElementSibling
+    if (!next) return true
+    if (!shown(next)) return true
+    if (next.matches(GROUP_HEAD) || (next.querySelector(GROUP_HEAD) && textOf(next).length <= 60)) return true
+    return !textOf(next) && !next.querySelector("img, input, button, select")
+  }
+  const elsewhere = (a: Element) => {
+    const href = (a.getAttribute("href") ?? "").trim()
+    return !(href.startsWith("#") || href === "" || /^javascript:/i.test(href))
+  }
+  // (A heading that is, or holds, a link to another page leads there: never pressed as a group.)
+  const away = (el: Element) => {
+    const a = el.closest("a[href]")
+    return (!!a && elsewhere(a)) || Array.from(el.querySelectorAll("a[href]")).some(elsewhere)
+  }
+  const out: Array<{ id: string; name: string }> = []
+  const seen = new Set<Element>()
+  for (const el of Array.from(doc.querySelectorAll(`${GROUP_HEAD}, [aria-expanded="false"]`))) {
+    if (out.length >= 14) break
+    if (el.closest("nav, header, footer") || away(el) || !shown(el)) continue
+    const name = textOf(el)
+    if (name.length < 2 || name.length > 40) continue
+    const marked = el.getAttribute("aria-expanded") === "false" || !!el.querySelector('[aria-expanded="false"]') || !!el.closest('[aria-expanded="false"]')
+    if (!marked && !nothingUnder(el)) continue
+    // (Its own control: a button or a pointer box around the heading, else the heading itself.)
+    let control: Element = el.closest('[aria-expanded="false"], button, [role=button]') ?? el
+    if (control === el) for (let up = el.parentElement, k = 0; up && k < 2; up = up.parentElement, k++) if (view?.getComputedStyle(up).cursor === "pointer" && textOf(up) === name) control = up
+    if (seen.has(control)) continue
+    seen.add(control)
+    out.push({ id: promote(control), name })
+  }
+  return out
 }
 
 /** A control's row: up from it to the widest box that's still one row (its text short, a few controls in it). */
@@ -604,7 +661,7 @@ const SERVICE_ROW = /\d\s?(?:min|мин|хв|分|분|dk|phút|دقيقة|h\s?\d{
 
 /** The page's control rows, once: how many read as a service list's (a duration or a price), and those sharing the most
  *  words with the terms (three letters or more, case and accents aside), up to five. */
-function catalog(doc: Document, terms: string[]): { near: Array<{ text: string; id: string; label: string }>; service: number } {
+function catalog(doc: Document, terms: string[]): { near: Array<{ text: string; id: string; label: string; score: number }>; service: number; words: number } {
   const fold = (s: string) => s.toLocaleLowerCase().normalize("NFKD").replace(/\p{M}/gu, "")
   const words = [...new Set(terms.flatMap((t) => fold(t).split(/[^\p{L}\p{N}]+/u)).filter((w) => w.length >= 3).map((w) => w.replace(/s$/u, "")))]
   let service = 0
@@ -622,6 +679,6 @@ function catalog(doc: Document, terms: string[]): { near: Array<{ text: string; 
     if (score > 0) scored.push({ text, el: c, score })
     if (seen.size > 400) break
   }
-  const near = scored.sort((a, b) => b.score - a.score).slice(0, 5).map((x) => { const role = roleOf(x.el); return { text: x.text, id: promote(x.el), label: role ? nameOf(x.el, role) : x.text.slice(0, 40) } })
-  return { near, service }
+  const near = scored.sort((a, b) => b.score - a.score).slice(0, 5).map((x) => { const role = roleOf(x.el); return { text: x.text, id: promote(x.el), label: role ? nameOf(x.el, role) : x.text.slice(0, 40), score: x.score } })
+  return { near, service, words: words.length }
 }

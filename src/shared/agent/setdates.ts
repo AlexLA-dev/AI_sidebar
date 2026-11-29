@@ -241,6 +241,10 @@ export async function setDates(ask: DatesAsk, io: DatesIO): Promise<DatesResult>
           : ""
       return { line: `${half || `${short(day)} – ${short(end!)} set`}${applied}${shows || half ? "" : applied ? "" : " (the page doesn't show them chosen yet: read it, or press its Search)"}${full.length ? `; ${full.map(short).join(", ")} couldn't be chosen` : ""}`, landed: day, full, presses: budget.presses }
     }
+    // (Decision 31: a day's text header pressed while another day's times are open too — the times on the page can't be
+    // told apart: not read as this day's.)
+    const otherOpen = map && dayItem?.state?.some((x) => x === "expanded" || x === "collapsed") ? map.items.find((i) => i.id !== dayItem.id && i.label.length <= 40 && isDateLabel(i.label) && i.state?.includes("expanded")) : undefined
+    if (otherOpen && r !== "greyed") return { line: `${short(day)} pressed, but the page shows another day's times open too («${otherOpen.label.slice(0, 30)}»): its times can't be told apart — not confirmed`, landed: day, full, presses: budget.presses }
     const times = map ? freeTimes(map, ask) : []
     if (r !== "greyed" && times.length) return { line: `${short(day)} shows ${times.slice(0, 6).join(", ")}${applied}${full.length ? ` (${full.map(short).join(", ")} full)` : ""}`, landed: day, full, presses: budget.presses, ...(dayItem ? { pressedDay: day } : {}) }
     // No times on the page at all, and nothing saying the day is full: the day is set, and its times are the page's next

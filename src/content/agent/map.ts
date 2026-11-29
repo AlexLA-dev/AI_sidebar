@@ -165,6 +165,41 @@ function inCardLink(el: Element, link: Element, style: CSSStyleDeclaration | nul
   return border || ownBg
 }
 
+// Decision 31 (round 147, the director after a salon site's slots picker whose days are collapsed text headers — spans,
+// not buttons — each over a hidden list of its times): such a header is a day control. A short text the day reader takes
+// as a day, not a control nor inside one, whose next box holds time labels hidden (collapsed) or shown (expanded), or is
+// an empty list; the outer box with the same words is the header. Its state says which.
+const dayHeads = new WeakMap<Element, "expanded" | "collapsed">()
+const TIME_LABEL = /^(?:[01]?\d|2[0-3])[:h.][0-5]\d(?!\d)/
+
+function boxShown(el: Element): boolean {
+  if (el.hasAttribute("hidden") || el.getAttribute("aria-hidden") === "true") return false
+  const st = styleOf(el)
+  if (st && (st.display === "none" || st.visibility === "hidden")) return false
+  return el.getBoundingClientRect().height >= 2
+}
+
+function dayHeader(el: Element): "expanded" | "collapsed" | null {
+  // (Cheap tests first — every element of the page passes through here: a few children, a short text.)
+  if (el.childElementCount > 3 || NOT_BY_LOOK.test(el.tagName)) return null
+  const raw = el.textContent ?? ""
+  if (raw.length > 80 || !/\d/.test(raw)) return null
+  const t = squash(raw, 60)
+  if (!t || t.length > 40 || !isDateLabel(t)) return null
+  if (el.matches(CONTROL) || el.closest(CONTROL) || el.querySelector(CONTROL)) return null
+  if (el.parentElement && squash(el.parentElement.textContent, 60) === t) return null
+  if (!boxShown(el)) return null
+  let next: Element | null = null
+  for (let n: Element | null = el, k = 0; n && k < 3 && !next; n = n.parentElement, k++) next = n.nextElementSibling
+  if (!next) return null
+  // (Each time label in its own element: a list's text runs together — «11:0011:30» — so the leaves are read one by one.)
+  const leaves = next.children.length ? Array.from(next.querySelectorAll("*")).filter((c) => !c.children.length).slice(0, 200) : [next]
+  const times = leaves.filter((c) => TIME_LABEL.test(squash(c.textContent, 20))).length
+  if (!squash(next.textContent) && !next.children.length) return "collapsed"
+  if (!times) return null
+  return boxShown(next) ? "expanded" : "collapsed"
+}
+
 function collect(doc: Document): Found[] {
   const out: Found[] = []
   const view = doc.defaultView
@@ -175,7 +210,10 @@ function collect(doc: Document): Found[] {
       for (const el of Array.from(r.querySelectorAll("*"))) {
         if (isOwnHost(el)) continue
         if (el.matches(CONTROL) || promoted.has(el)) out.push({ el, frame, dx, dy })
-        else if (pressableByLook(el, dy, height, width)) {
+        else if (dayHeader(el)) {
+          dayHeads.set(el, dayHeader(el)!)
+          out.push({ el, frame, dx, dy })
+        } else if (pressableByLook(el, dy, height, width)) {
           byLook.add(el)
           lookThisBuild.add(el)
           out.push({ el, frame, dx, dy })
@@ -237,7 +275,7 @@ export function roleOf(el: Element): Role | null {
     return parent && (parent as HTMLElement).isContentEditable ? null : "editor"
   }
   if (el.hasAttribute("onclick")) return "other"
-  if (byLook.has(el) || promoted.has(el)) return "button"
+  if (byLook.has(el) || promoted.has(el) || dayHeads.has(el)) return "button"
   return null
 }
 
@@ -382,6 +420,9 @@ function stateOf(el: Element, role: Role): string[] {
   if (a("aria-expanded") === "true") s.push("expanded")
   if (a("aria-expanded") === "false") s.push("collapsed")
   if (tag(el) === "summary") s.push((el.parentElement as HTMLDetailsElement | null)?.open ? "expanded" : "collapsed")
+  // (Decision 31: a day's text header — its times shown or not.)
+  const head = dayHeads.get(el)
+  if (head && !s.includes("expanded") && !s.includes("collapsed")) s.push(head)
   if ((el as HTMLButtonElement).disabled || a("aria-disabled") === "true" || el.closest("fieldset[disabled]")) s.push("disabled")
   if (input.required || a("aria-required") === "true") s.push("required")
   if (a("aria-invalid") === "true") s.push("invalid")
