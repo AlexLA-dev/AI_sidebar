@@ -51,6 +51,9 @@ export interface DatesResult {
   fallback?: boolean
   presses: number
   stopped?: boolean
+  // The day whose own control the device pressed, when the page then showed that day's times (decision 25–26, amended:
+  // on a page with no chosen-day control or summary, that press is how the page shows the day).
+  pressedDay?: string
 }
 
 // A picker's own «Apply», in the panel's languages (never a search or a booking: those are classed, and not free).
@@ -239,7 +242,7 @@ export async function setDates(ask: DatesAsk, io: DatesIO): Promise<DatesResult>
       return { line: `${half || `${short(day)} – ${short(end!)} set`}${applied}${shows || half ? "" : applied ? "" : " (the page doesn't show them chosen yet: read it, or press its Search)"}${full.length ? `; ${full.map(short).join(", ")} couldn't be chosen` : ""}`, landed: day, full, presses: budget.presses }
     }
     const times = map ? freeTimes(map, ask) : []
-    if (r !== "greyed" && times.length) return { line: `${short(day)} shows ${times.slice(0, 6).join(", ")}${applied}${full.length ? ` (${full.map(short).join(", ")} full)` : ""}`, landed: day, full, presses: budget.presses }
+    if (r !== "greyed" && times.length) return { line: `${short(day)} shows ${times.slice(0, 6).join(", ")}${applied}${full.length ? ` (${full.map(short).join(", ")} full)` : ""}`, landed: day, full, presses: budget.presses, ...(dayItem ? { pressedDay: day } : {}) }
     // No times on the page at all, and nothing saying the day is full: the day is set, and its times are the page's next
     // step (a form whose times come later, or a list it hasn't drawn yet). Never read as full (the stand's form with a
     // «Time» list read as three full days, round 141).

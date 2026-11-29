@@ -157,6 +157,9 @@ export interface AgentState {
   // The day and time slot the agent pressed for the booking (what its last press will book), and whether the recap
   // before that press was shown (B2: only once).
   picked?: { date?: string; time?: string }
+  // (Decision 25–26, amended: the day whose own control the device's last date action pressed while the page then showed
+  // its times — cleared by any other date action.)
+  dayByPress?: string
   recapShown?: boolean
   // The usage events already sent for this task (src/shared/agent/events.ts), and its start page's kind.
   ev?: { start?: boolean; end?: boolean }
@@ -339,6 +342,8 @@ export interface RunnerIO {
   act(call: ToolCall): Promise<StepResult | null>
   // Waits for the tab's page to finish loading.
   waitPage(): Promise<void>
+  // The short wait before a page is read again to judge it settled (ms; tests: 0).
+  settleMs?: number
   ask(body: Record<string, unknown>): Promise<ActReply>
   save(state: AgentState): Promise<void>
   entries(): Promise<FormEntry[]>
@@ -1034,8 +1039,19 @@ function rowName(row: string, label: string): string {
 
 /** Decision 19g: whether this press chooses a service row that isn't the plan's named one (no answer of the person
  *  names it, no card approved another): then it's the person's card. A row that fits is noted as the one pressed. */
-async function serviceOther(state: AgentState, io: RunnerIO, map: PageMap, call: ToolCall, item: MapItem | undefined): Promise<boolean> {
+async function serviceOther(state: AgentState, io: RunnerIO, map: PageMap, call: ToolCall, item: MapItem | undefined, verdict: StepVerdict): Promise<boolean> {
   if ((call.tool !== "click" && call.tool !== "go") || !item || state.serviceOK) return false
+  // (Decision 19h, the director after round 146's Treatwell runs: the card is only about choosing a service — a press in
+  // the service list before the plan's service is chosen in this task. Never once a row is chosen (the device's match,
+  // the person's answer or an approved card), never the booking's own press or a payment, never a details form's button:
+  // «Paga direttamente in sede € 25 Completa la prenotazione» after «Piega» was read as another service's row.)
+  if (state.servicePressed) return false
+  // (19h: a place's own link on a list — its card names its services — opens the place; it chooses no service there:
+  // round 146's salon list logged «the service chosen now is «NEAT Rivoli - Barbershop 18 Rue…»».)
+  if (venueOf(item, map.url) || venuesOn(map).length >= 3) return false
+  if (verdict.reason === "submit" || verdict.reason === "pay" || item.type === "submit") return false
+  if (item.form !== undefined && map.forms.some((f) => f.n === item.form && f.fillable)) return false
+  if (map.items.some((i) => !!i.lock)) return false
   const terms = serviceTerms(state)
   if (!terms.length || !(state.serviceRows?.page === pageKey(map.url) ? state.serviceRows.service : servicePage(map))) return false
   const label = item.label.trim()
@@ -1219,11 +1235,12 @@ export function bookingDays(state: AgentState, map: PageMap): { date: string; da
     if (showsDay(map, b.date) && showsDay(map, b.dateEnd)) return { date: b.date, dateEnd: b.dateEnd }
     return replied.length >= 2 ? { date: replied[0], dateEnd: replied[replied.length - 1] } : null
   }
-  if (showsDay(map, b.date)) return { date: b.date }
+  if (pageShowsDay(state, map, b.date)) return { date: b.date }
   if (replied.length) return { date: replied[0] }
   // (Round 146's gate, the director: this check reads the day the page shows chosen, never the day the device last set —
-  // the device's own day counts only while the page shows it.)
-  if (state.picked?.date && showsDay(map, state.picked.date)) return { date: state.picked.date }
+  // the device's own day counts only while the page shows it, or by its own day press on a page with no chosen-day
+  // control, as amended.)
+  if (state.picked?.date && pageShowsDay(state, map, state.picked.date)) return { date: state.picked.date }
   return null
 }
 
@@ -1231,6 +1248,15 @@ function daysRefusal(state: AgentState): string {
   const b = state.plan!.booking!
   if (b.dateEnd) return `the page doesn't show this ${b.kind}'s dates set (${dayWords(b.date)} to ${dayWords(b.dateEnd)}), so this press would book without them or for other dates: never press it so. Set the dates on the page first (its own date fields, then its Search, Apply or Update), or open the place again from a list that has the dates; if the page can't take them, ask_user with what it shows`
   return `the page doesn't show the booking's day (${dayWords(b.date)}) set, so this press would book without it or for another day: never press it so. Choose the day on the page first; if the page can't take it, ask_user with what it shows`
+}
+
+const pause = (ms: number) => (ms > 0 ? new Promise<void>((res) => setTimeout(res, ms)) : Promise.resolve())
+
+/** Decision 25–26, amended (the director after round 146's salon runs): the day the page shows — set on its own controls
+ *  or text; or, on a page with no chosen-day control or summary (no other day shown set), the day whose own control the
+ *  device's last date action pressed while the page then showed that day's times, with no other date action since. */
+export function pageShowsDay(state: AgentState, map: PageMap, iso: string): boolean {
+  return showsDay(map, iso) || (state.dayByPress === iso && !otherDaySet(map, iso))
 }
 
 /** Another day than this one set on the page: a date field's value, or a day control marked chosen. */
@@ -1612,6 +1638,8 @@ async function walkEmptyDays(state: AgentState, io: RunnerIO, pressed: string): 
       state.lastDate = next.item.label
       state.lastDateId = next.item.id
       state.sawDate = true
+      // (A page that marks no day chosen: the walk's own press on the day, with its times, shows it.)
+      if (!showsDay(now, next.date) && !otherDaySet(now, next.date)) state.dayByPress = next.date
       return `${empty.map(dayWords).join(", ")} ${empty.length > 1 ? "show" : "shows"} no free time in the asked hours, so the device pressed the next days in the window itself: ${dayWords(next.date)} shows ${times.slice(0, 6).join(", ")} — it's the chosen day now`
     }
     empty.push(next.date)
@@ -2595,6 +2623,12 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       continue
     }
     const place = seenItem && (call.tool === "click" || call.tool === "go") ? venueOf(seenItem, map.url) : null
+    // (19h: another place opened — its service isn't chosen yet: a row there that doesn't fit is the person's card again.
+    // The person's own approval of a service (serviceOK) stays theirs.)
+    if (place && !state.serviceOK) {
+      state.servicePressed = undefined
+      state.serviceChoosing = undefined
+    }
     // The place is the person's to choose (askPlace) and a list is open: it's asked before one is opened (125, a clinic
     // site: a dentist opened without the question).
     // (Any link of the places found — a list with no ratings too — by its address.)
@@ -2628,11 +2662,14 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       continue
     }
     if (seenItem) call.expect = { label: seenItem.label, role: seenItem.role, ...(seenItem.lock ? { lock: seenItem.lock } : {}) }
+    // (Decision 25–26, amended: a date action of the model's own — a day control pressed, a date field typed — ends what
+    // the device's last day press stood for.)
+    if (state.dayByPress && seenItem && (call.tool === "click" || call.tool === "type" || call.tool === "select") && (seenItem.type === "date" || isDateLabel(seenItem.label))) state.dayByPress = undefined
     const device = classify(call, { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) })
     let verdict = stricter(reply.verdict, device)
     // (Decision 19g: a service row that isn't the plan's named service, which no answer of the person names: a card —
     // «the page has no X. Choose Y instead?» — never the plan's permission, never a refusal.)
-    const other19 = verdict.cls === "free" || verdict.cls === "confirm" ? await serviceOther(state, io, map, call, seenItem) : false
+    const other19 = verdict.cls === "free" || verdict.cls === "confirm" ? await serviceOther(state, io, map, call, seenItem, verdict) : false
     if (other19) verdict = { cls: "confirm", reason: "service_other" }
     if (state.readDevice && call.tool === "type" && verdict.cls === "free" && !saidInWords(words(state), call.text ?? "")) verdict = { cls: "confirm", reason: "device_data" }
     // A contact field takes only what the person said, answered or saved — never a value made up or derived (127: «Alex»
@@ -3049,6 +3086,8 @@ function pageLink(url: string): string {
  *  between presses, each press classed here and done only when free. */
 async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: ToolCall, auto = false): Promise<DatesResult | null> {
   const b = state.plan?.booking
+  // (Another date action: the last day press no longer stands for the page's day.)
+  state.dayByPress = undefined
   if (!b) {
     state.log.push({ call, result: "set_dates is for a booking's days: there's no booking in this task" })
     return null
@@ -3124,9 +3163,27 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   // the walk over empty days — it reads the page's controls; a day the page doesn't show set is said not confirmed.)
   if (r.landed && !r.stopped) {
     const endNow = nights ? addDays(r.landed, nights) : undefined
-    const seen = await io.map({}).catch(() => null)
-    const ok = !!seen && showsDay(seen, r.landed) && (!endNow || showsDay(seen, endNow))
-    r = { ...r, line: `${r.line}; ${ok ? `the page shows ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set` : `not confirmed: the page doesn't show ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set — the booking's step isn't pressed until it does`}` }
+    const landed = r.landed
+    const shown = (m: PageMap | null) => !!m && showsDay(m, landed) && (!endNow || showsDay(m, endNow))
+    let seen = await io.map({}).catch(() => null)
+    let ok = shown(seen)
+    // (Decision 25–26, amended: the page is judged once it has settled — read again after its load and a short wait —
+    // before the device says «not confirmed»: booking and agoda were read before their search had drawn the days.)
+    if (!ok) {
+      await io.waitPage().catch(() => {})
+      await pause(io.settleMs ?? 900)
+      seen = await io.map({}).catch(() => null)
+      ok = shown(seen)
+    }
+    // (A page with no chosen-day control or summary — it marks no day chosen, even after settling: the device's own press
+    // on the day's control, with the day's times shown, is how it shows the day; any other date action ends it. A page
+    // that shows its chosen day by its own controls never goes by the press.)
+    let byPress = false
+    if (!ok && !endNow && r.pressedDay === landed && seen && !otherDaySet(seen, landed)) {
+      state.dayByPress = landed
+      ok = byPress = true
+    }
+    r = { ...r, line: `${r.line}; ${ok ? `the page shows ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set${byPress ? " (its times, after the device's own press on that day: the page marks no day chosen)" : ""}` : `not confirmed: the page doesn't show ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set — the booking's step isn't pressed until it does`}` }
   }
   if (r.landed) {
     state.sawDate = true
