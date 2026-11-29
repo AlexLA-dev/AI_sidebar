@@ -601,6 +601,19 @@ const GROUP_HEAD = "h2, h3, h4, h5, [role=heading]"
  * another page, never in the page's nav, header or footer. Each one's own control (the heading, or the pressable box
  * around it) gets a map number.
  */
+/** A heading's rank: h1–h6, or a [role=heading]'s aria-level (2 when it has none). */
+function headRank(el: Element): number {
+  const m = /^h([1-6])$/i.exec(el.tagName)
+  return m ? Number(m[1]) : Number(el.getAttribute("aria-level")) || 2
+}
+
+/** The next heading after this one in the document is of a lower rank (h2 → h3): this one titles a section of groups. */
+function titleOverGroups(el: Element): boolean {
+  const all = Array.from(el.ownerDocument.querySelectorAll(GROUP_HEAD))
+  const next = all[all.indexOf(el) + 1]
+  return !!next && !el.contains(next) && headRank(next) > headRank(el)
+}
+
 export function closedGroups(doc: Document): Array<{ id: string; name: string }> {
   const view = doc.defaultView
   const textOf = (el: Element) => ((el as HTMLElement).innerText ?? el.textContent ?? "").replace(/\s+/g, " ").trim()
@@ -634,6 +647,9 @@ export function closedGroups(doc: Document): Array<{ id: string; name: string }>
   for (const el of Array.from(doc.querySelectorAll(`${GROUP_HEAD}, [aria-expanded="false"]`))) {
     if (out.length >= 14) break
     if (el.closest("nav, header, footer") || away(el) || !shown(el)) continue
+    // (A section's own title over groups with headings of a lower rank — «Choose a service» over «Haircuts», «Beard» — is
+    // the list's title, not a closed group: round 148's diagnosis.)
+    if (titleOverGroups(el)) continue
     const name = textOf(el)
     if (name.length < 2 || name.length > 40) continue
     const marked = el.getAttribute("aria-expanded") === "false" || !!el.querySelector('[aria-expanded="false"]') || !!el.closest('[aria-expanded="false"]')

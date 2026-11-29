@@ -160,9 +160,14 @@ async function setOne(io: DatesIO, day: string, end: string | undefined, budget:
           if (pe === "done") budget.endSet = true
         }
       }
-      // The picker's own «Apply» when it has one.
+      // The picker's own «Apply» when it has one: the only such control in the pressed day's own form (its place when it
+      // has none) — round 148: a ru service list's rows each had «Выбрать», and the first of them was pressed as the
+      // picker's apply, choosing another service. Two or more, or none there: nothing pressed.
       const now = await io.map()
-      const apply = now?.items.find((i) => (i.role === "button" || i.role === "link" || i.role === "other") && APPLY.test(i.label) && !greyed(i))
+      const dayNow = now?.items.find((i) => i.id === it.id) ?? it
+      const own = (i: MapItem) => (dayNow.form !== undefined ? i.form === dayNow.form : i.form === undefined && i.where === dayNow.where)
+      const applies = (now?.items ?? []).filter((i) => (i.role === "button" || i.role === "link" || i.role === "other") && APPLY.test(i.label) && !greyed(i) && own(i))
+      const apply = applies.length === 1 ? applies[0] : null
       if (apply) {
         budget.presses++
         if ((await io.press(apply)) === "not free") return "not free"

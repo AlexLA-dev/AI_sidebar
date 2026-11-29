@@ -19,7 +19,7 @@ import { drive, newState, type AgentState, type RunnerIO } from "../src/shared/a
 import { termFits } from "../src/shared/agent/venues.ts"
 import type { PageMap, ToolCall } from "../src/shared/agent/types.ts"
 
-let lib: { rowOfControl: (el: Element) => string; wordsBefore: (el: Element) => string; rowsOn: (d: Document, t: string[]) => { rows: Array<{ text: string }>; near: Array<{ text: string }> } }
+let lib: { closedGroups: (d: Document) => Array<{ id: string; name: string }>; rowOfControl: (el: Element) => string; wordsBefore: (el: Element) => string; rowsOn: (d: Document, t: string[]) => { rows: Array<{ text: string }>; near: Array<{ text: string }> } }
 
 function dom(html: string): Document {
   const { document, window } = parseHTML(`<!doctype html><html><head></head><body>${html}</body></html>`)
@@ -39,7 +39,7 @@ function dom(html: string): Document {
 before(async () => {
   const dir = mkdtempSync(join(tmpdir(), "cf-rowread-"))
   const entry = join(dir, "entry.ts")
-  writeFileSync(entry, `export { rowOfControl, wordsBefore, rowsOn } from "${new URL("../src/content/agent/hands.ts", import.meta.url).pathname}"\n`)
+  writeFileSync(entry, `export { rowOfControl, wordsBefore, rowsOn, closedGroups } from "${new URL("../src/content/agent/hands.ts", import.meta.url).pathname}"\n`)
   const out = join(dir, "lib.mjs")
   await build({ entryPoints: [entry], bundle: true, format: "esm", platform: "neutral", outfile: out, logLevel: "silent", define: { __TARGET__: '"safari"', __API_BASE__: '""', __TEST_PLAN__: '""' } })
   lib = await import(pathToFileURL(out).href)
@@ -133,5 +133,15 @@ test("35c: the row can't be read — the person's card, worded as not read with 
     assert.equal(st.pending?.serviceOther?.row, `${w.rows[1]} · 20 min · €15`, lang)
     assert.equal(st.servicePressed, undefined, `${lang}: never «the plan's service»`)
     assert.ok(!acts.some((a) => a.tool === "click" && a.id === "c1"), `${lang}: no silent press`)
+  }
+})
+
+test("a list's own title over its groups (an h2 over h3 groups) is never a closed group to open (four scripts)", () => {
+  for (const lang of Object.keys(W) as Lang[]) {
+    const w = W[lang]
+    const doc = dom(`<h1>${w.venue}</h1><h2>${w.pick}</h2>${w.groups.map((g) => `<div class="grp"><h3 style="cursor:pointer">${g}</h3><div class="rows"></div></div>`).join("")}`)
+    const names = lib.closedGroups(doc).map((g) => g.name)
+    assert.ok(!names.includes(w.pick), `${lang}: ${names.join(" | ")}`)
+    assert.deepEqual(names, [...w.groups], lang)
   }
 })
