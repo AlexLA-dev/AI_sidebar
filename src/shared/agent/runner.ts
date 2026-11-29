@@ -1214,7 +1214,11 @@ async function serviceRowsOn(state: AgentState, io: RunnerIO, map: PageMap): Pro
   const page = pageKey(map.url)
   if (state.serviceRows && state.serviceRows.page !== page) state.serviceRows = undefined
   if (!state.serviceRows) {
-    const terms = serviceTerms(state)
+    // (Decision 29 (c), the probe of the page it was made for: a plan's match word that names the kind of place — «barber»
+    // — fits the venue's own name and title, «NEAT Rivoli - Barbershop», so its breadcrumb read as the service's row and no
+    // group was opened. Such a word isn't a service term here; the service the plan names always is.)
+    const named = state.plan?.booking?.serviceNamed?.trim() ?? ""
+    const terms = serviceTerms(state).filter((t) => t === named || !termFits(map.title ?? "", t))
     // (A list of places isn't a venue's page; whether it's a service list the hands tell from the whole page's rows —
     // the map's text holds the screen's paragraphs only, not a list's rows drawn far below.)
     if (!terms.length || venuesOn(map).length >= 3) return
