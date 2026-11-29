@@ -358,6 +358,20 @@ function funnelFree(map: PageMap, item: MapItem): boolean {
   return FUNNEL_FIELDS.has(item.role) || isDateLabel(item.label) || looksLikeSlot(item.label) || !!counterPress(item, map)
 }
 
+// (Decision 39: a page that signs in, by its address or title, in the 15 languages.)
+const SIGNIN_PAGE = /(log-?in|sign-?in|signin|auth|oidc|oauth|account\/login|ログイン|войти|вход|увійти|anmelden|connexion|se connecter|iniciar sesi[oó]n|accedi|entrar|giri[sş] yap|로그인|登录|登入|đăng nhập|تسجيل الدخول)/iu
+
+/** Decision 39: a field of a sign-in or registration form — its form holds a password field, the field is a username or
+ *  passkey field, or it is an identifier-first sign-in page's e-mail or phone field. */
+export function signInField(map: PageMap, item: MapItem): boolean {
+  const form = item.form !== undefined ? map.forms.find((f) => f.n === item.form) : undefined
+  if (form?.secret) return true
+  if (item.form !== undefined && map.items.some((i) => i.form === item.form && i.lock === "secret")) return true
+  if (/(^|\s)(username|webauthn)(\s|$)/.test(item.auto ?? "")) return true
+  const contact = item.type === "email" || item.type === "tel" || /(^|\s)(email|tel)(\s|$)/.test(item.auto ?? "")
+  return contact && SIGNIN_PAGE.test(`${map.url} ${map.title}`)
+}
+
 export function classify(call: ToolCall, ctx: StepContext): StepVerdict {
   const host = hostOf(ctx.map.url)
   if (READ_ONLY.has(call.tool)) return verdict("free", "read")
@@ -369,6 +383,9 @@ export function classify(call: ToolCall, ctx: StepContext): StepVerdict {
   if (item.lock === "secret") return verdict("blocked", "secret")
 
   let v: StepVerdict
+  // Decision 39 (round 148's held-out rows: the saved e-mail typed into a sign-in form): a form that signs in or creates an
+  // account is the person's, whole — nothing is typed or filled there, not the e-mail, not a name.
+  if ((call.tool === "fill" || call.tool === "type") && signInField(ctx.map, item)) return verdict("self", "auth")
   // The person's saved details go in only after their «Заполнить?» (the card shows the values; the model never does).
   if (call.tool === "fill") return verdict("confirm", "fill")
   if (call.tool === "type") {

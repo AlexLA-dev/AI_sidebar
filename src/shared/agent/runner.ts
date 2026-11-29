@@ -13,7 +13,7 @@ import { wordTest } from "./match.ts"
 import { pricedIn, basesIn, basisWords, type Basis } from "./basis.ts"
 import { ADDRESS_STOP_WORDS, BOOKING_WORDS, CANCEL_TERMS_WORDS, NEXT_FREE_WORDS } from "./words.ts"
 export { dayItems, isDateLabel }
-import { classify, entryPress } from "./classify.ts"
+import { signInField, classify, entryPress } from "./classify.ts"
 import { countRefusal, peopleSaid } from "./counts.ts"
 import { keyOfAutocomplete, liveEntries, modelKey, shapeValue, withNameParts, type FormEntry } from "./formdata.ts"
 import { hostOf, sameSite, siteOfHost, type SitePolicy } from "./sites.ts"
@@ -2037,12 +2037,24 @@ export function withValue(raw: string, v: number): string {
 }
 
 /** A date field on the page (a widget's own setting) whose value is another day than the asked one, or null. */
+// Decision 40: a field named as the stay's end, in the 15 languages (check-out, departure, until…).
+const END_FIELD = /(check-?out|departure|depart|return|end date|until|salida|regreso|abreise|rückgabe|départ|retour|partenza|ritorno|saída|partida|volta|çıkış|dönüş|выезд|отъезд|возврат|виїзд|повернення|チェックアウト|出発|返却|체크아웃|반납|退房|离店|離店|還車|还车|trả phòng|ngày đi|المغادرة|الخروج|العودة)/iu
+
+/** A date field on the page (a widget's own setting) whose value is another day than the booking's, or null. Decision 40:
+ *  a field named as the stay's end — or the second of a start and end pair — is judged against the end day; with no end day
+ *  known, it isn't judged. */
 export function widgetDay(map: PageMap, iso: string, end?: string): MapItem | null {
-  for (const i of map.items) {
-    if (!i.value || i.lock || !(i.type === "date" || ((i.role === "textbox" || i.role === "combobox" || i.role === "select") && (isDateLabel(i.value) || /^\d{4}-\d{2}-\d{2}$/.test(i.value))))) continue
-    const day = /^\d{4}-\d{2}-\d{2}$/.test(i.value) ? i.value : dayOf(i.value, iso)
+  const fields = map.items.filter((i) => !!i.value && !i.lock && (i.type === "date" || ((i.role === "textbox" || i.role === "combobox" || i.role === "select") && (isDateLabel(i.value) || /^\d{4}-\d{2}-\d{2}$/.test(i.value)))))
+  for (const [n, i] of fields.entries()) {
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(i.value!) ? i.value! : dayOf(i.value!, iso)
+    if (!day) continue
+    const isEnd = END_FIELD.test(`${i.label} ${i.hint ?? ""}`) || (fields.length === 2 && n === 1 && !END_FIELD.test(fields[0].label))
+    if (isEnd) {
+      if (end && day !== end) return i
+      continue
+    }
     // (A stay's check-out field holding its last day is the booking's own, 129: «Check-out shows 2026-12-06, not 4 Dec».)
-    if (day && day !== iso && day !== end) return i
+    if (day !== iso && day !== end) return i
   }
   return null
 }
@@ -2506,7 +2518,8 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       }
       // A page that asks for the person's details is the booking's next step, not its end (the director, round 141: at
       // an empty «Enter your details» the agent ended and said the booking might have gone through): sent back once.
-      if (state.plan?.booking && !state.detailsNudged && !confirmedOnPage(map) && map.items.some((i) => i.lock === "personal" && (i.state ?? []).includes("empty") && i.where !== "above" && i.where !== "below")) {
+      // (Decision 39: never on a sign-in or registration form — that page is the person's.)
+      if (state.plan?.booking && !state.detailsNudged && !confirmedOnPage(map) && map.items.some((i) => i.lock === "personal" && (i.state ?? []).includes("empty") && i.where !== "above" && i.where !== "below" && !signInField(map, i))) {
         state.detailsNudged = true
         rule(state, "details_next")
         state.log.push({ call: { tool: "done" }, result: `refused: this page asks for the person's details — the booking's next step, not its end: fill them from <saved> (ask once for one that's missing), then press the booking's own button; never tell the person a booking may have gone through when the page shows no confirmation` })
@@ -2605,7 +2618,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     }
     // A booking widget whose own date field shows another day than the asked one (B3: «your time isn't available» read
     // as no slot): sent back once to set the field first.
-    const field = !windowTrue && call.tool === "ask_user" && !details && state.plan?.approved && state.plan.booking?.date && !state.widgetNudged ? widgetDay(map, state.plan.booking.date, state.plan.booking.dateEnd) : null
+    const field = !windowTrue && call.tool === "ask_user" && !details && state.plan?.approved && state.plan.booking?.date && !state.widgetNudged ? widgetDay(map, state.stay?.in ?? state.plan.booking.date, state.stay?.out ?? (state.plan.booking.dateEnd || undefined)) : null
     if (field) {
       state.widgetNudged = true
       const why = `the page's own date field «${field.label.slice(0, 40)}» shows ${field.value}, not ${dayWords(state.plan!.booking!.date)}: set it to the asked day first (and the party, then the time), read the page's slots for that day, then go on; ask only with what it shows then`
