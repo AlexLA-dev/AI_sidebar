@@ -658,7 +658,7 @@ async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict:
     // Decision 22 (round 146, the director's): the tap passed its class; a same-site address it opened in a new tab is
     // opened here by the device at once, when a «go» to it passes the same checks (its address's words judged as a
     // link's: never a payment or sign-in address). Another site's, or one those checks stop: a link the model may go to,
-    // labelled with the address's own words — never the pressed control's (Agoda: «€ 39 (opens in a new tab)» read as pay).
+    // labelled with the address's own words — never the pressed control's (a hotel list: «€ 39 (opens in a new tab)» read as pay).
     const words = addressWords(result.opened)
     const now = await io.map({}).catch(() => null)
     const opened = result.opened
@@ -727,7 +727,7 @@ function mapHref(url: string, page: string): string {
 export const NEW_TAB_ID = "newtab"
 
 /** An address's own words, for a link that stands for it: its host and its path's and query's words, never digits or
- *  ids alone («agoda.com hotel paris le marais checkin»). (Decision 22.) */
+ *  ids alone («stays.example hotel paris le marais checkin»). (Decision 22.) */
 export function addressWords(url: string, query = true): string {
   try {
     const u = new URL(url)

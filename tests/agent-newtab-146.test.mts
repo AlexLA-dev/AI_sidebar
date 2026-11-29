@@ -2,7 +2,7 @@
 // address is opened here by the device in the tap's own step, through the same checks as any «go» (its address's words
 // judged as a link's: never a payment or sign-in address); the step's result says where the page now is; no link item.
 // Another site's address stays a link the model may go to, labelled with the address's own host and path words — never
-// the pressed control's (Agoda: «€ 39 (opens in a new tab)» stopped as pay).
+// the pressed control's (a hotel list: «€ 39 (opens in a new tab)» stopped as pay).
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
@@ -85,7 +85,7 @@ test("22: a payment provider's address is never followed; a same-site payment or
 })
 
 test("22: the address's words: host, path and query names, no ids", () => {
-  assert.equal(addressWords("https://www.agoda.com/fr-fr/hotel-le-marais/hotel/paris-fr.html?checkIn=2026-12-04&los=2"), "agoda.com fr fr hotel le marais hotel paris fr html checkIn los")
+  assert.equal(addressWords("https://www.stays.example/fr-fr/hotel-le-marais/hotel/paris-fr.html?checkIn=2026-12-04&los=2"), "stays.example fr fr hotel le marais hotel paris fr html checkIn los")
   assert.equal(addressWords("https://stays.example/hotel/5f3a9c2e1b7d"), "stays.example hotel")
   assert.equal(addressWords("https://stays.example/%D0%BE%D1%82%D0%B5%D0%BB%D1%8C"), "stays.example отель")
   assert.equal(addressWords("not a url"), "new tab")
