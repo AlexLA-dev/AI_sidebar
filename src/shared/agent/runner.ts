@@ -22,7 +22,7 @@ import { cardsOf, onVenue, rankVenues, termFits, venueNote, venueOf, venuesOn, t
 import { addDays, freeLineIn, honestChoices, looksLikeSlot, nearerTimes, pageChoices, readRules, rulesLine, shiftZone, timesIn } from "./rules.ts"
 import { FULL as FULL_DAY, setDates, type DatesIO, type DatesResult } from "./setdates.ts"
 import { addressPage, addressWithDates } from "./addrdates.ts"
-import { codesIn, codesOf, deviceRegion, dialControl, dialNames, fixedPrefix, internationalDigits, nationalPart, type DialChoice } from "./phone.ts"
+import { codesIn, codesOf, deviceRegion, dialControl, dialNames, fixedPrefix, internationalDigits, knownNational, nationalPart, type DialChoice } from "./phone.ts"
 import { pageKind } from "./events.ts"
 import { addContactFill, NAME_SAID, bareLabel, buildPlan, contactField, contactKind, requestGives, pathOf, checkPlan, contactAsked, covered, fieldKind, keyKind, factKey, factLabel, missingPress, personWords, requestWithAnswers, planLine, planNeedsPerson, contactInWords, priceChanged, saidInWords, savedAnswers, type Perm, type PlanBooking, type PlanQuestion, type TaskPlan, DAY_KINDS, sameTaskPage, windowOf } from "./taskplan.ts"
 import type { LogEntry, MapItem, PageMap, StepClass, StepResult, StepVerdict, ToolCall } from "./types.ts"
@@ -470,12 +470,17 @@ interface PhoneFirst {
 /** Before a phone goes in: its field's country or dial-code control set to the number's calling code (the national part
  *  then typed), or a fixed code the field shows as its prefix (the national part when it's the number's). Null when the
  *  field isn't a phone's, the number has no code, or no control or prefix is there: as before. */
-async function phoneFirst(state: AgentState, io: RunnerIO, call: ToolCall, text: string): Promise<PhoneFirst | null> {
-  if (!internationalDigits(text)) return null
+async function phoneFirst(state: AgentState, io: RunnerIO, call: ToolCall, typed: string): Promise<PhoneFirst | null> {
+  // (Decision 32 (a): beside a dial control, the exact national part of the person's international number — said,
+  // answered or saved — is that number: the control is set from it. Anywhere else, national digits go in as before.)
+  const asKnown = !internationalDigits(typed) && !!state.phoneKnown && knownNational(state.phoneKnown, typed)
+  if (!internationalDigits(typed) && !asKnown) return null
+  const text = asKnown ? state.phoneKnown! : typed
   const map = await io.map({}).catch(() => null)
   const field = map?.items.find((i) => i.id === call.id)
   if (!map || !field || !(field.type === "tel" || contactField(field) === "phone" || (call.tool === "fill" && keyKind(call.key ?? "") === "phone"))) return null
   const dial = dialControl(map, field)
+  if (asKnown && !dial) return null
   if (dial) {
     // (15f: the control's own full list on the page, through the hands — the map keeps only its first 30 options. 15a
     // amended: the page's own selection stands only while this task hasn't touched the control.)
@@ -1058,7 +1063,7 @@ function rowName(row: string, label: string): string {
  *  names it, no card approved another): then it's the person's card. A row that fits is noted as the one pressed. */
 async function serviceOther(state: AgentState, io: RunnerIO, map: PageMap, call: ToolCall, item: MapItem | undefined, verdict: StepVerdict): Promise<boolean> {
   if ((call.tool !== "click" && call.tool !== "go") || !item || state.serviceOK) return false
-  // (Decision 19h, the director after round 146's Treatwell runs: the card is only about choosing a service — a press in
+  // (Decision 19h, the director after round 146's runs on a salon site: the card is only about choosing a service — a press in
   // the service list before the plan's service is chosen in this task. Never once a row is chosen (the device's match,
   // the person's answer or an approved card), never the booking's own press or a payment, never a details form's button:
   // «Paga direttamente in sede € 25 Completa la prenotazione» after «Piega» was read as another service's row.)
@@ -2772,7 +2777,10 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // A contact field takes only what the person said, answered or saved — never a value made up or derived (127: «Alex»
     // typed into Name, taken from the e-mail just given).
     const typedKind = verdict.cls !== "blocked" && call.tool === "type" && seenItem && (call.text ?? "").trim() ? contactField(seenItem) : null
-    if (typedKind && !saidInWords(words(state), call.text ?? "") && !liveEntries(entries).some((e) => normalizeValue(e.value) === normalizeValue(call.text ?? ""))) {
+    // (Decision 32 (b): the exact national form of the person's international number — without its code, with or without
+    // one trunk 0 — is their number; a one-digit difference is still refused.)
+    const nationalOfKnown = typedKind === "phone" && !!state.phoneKnown && knownNational(state.phoneKnown, call.text ?? "")
+    if (typedKind && !nationalOfKnown && !saidInWords(words(state), call.text ?? "") && !liveEntries(entries).some((e) => normalizeValue(e.value) === normalizeValue(call.text ?? ""))) {
       const has = liveEntries(entries).some((e) => contactKind(modelKey(e)) === typedKind)
       const why = `«${(call.text ?? "").slice(0, 40)}» isn't in the person's words, their answers or <saved>: never make up or derive a ${typedKind}; ${has ? `fill the saved ${typedKind} (fill with its key)` : `ask_user for their ${typedKind} once`}`
       rule(state, "made_up")
@@ -3269,7 +3277,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
     let seen = await io.map({}).catch(() => null)
     let ok = shown(seen)
     // (Decision 25–26, amended: the page is judged once it has settled — read again after its load and a short wait —
-    // before the device says «not confirmed»: booking and agoda were read before their search had drawn the days.)
+    // before the device says «not confirmed»: two stay lists were read before their search had drawn the days.)
     if (!ok) {
       await io.waitPage().catch(() => {})
       await pause(io.settleMs ?? 900)
