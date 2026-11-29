@@ -33,7 +33,7 @@ function salon(lang: Lang, summaryDay: (st: { day: number }) => number = (st) =>
           ...(s.day ? [{ id: "nx", role: "button", label: w.next }, { id: "sf", role: "button", label: w.staff }] : []),
           ...(TIMES[s.day] ?? []).map((t) => ({ id: `t${t}`, role: "button", label: t, ...(s.time === t ? { state: ["pressed"] } : {}) })),
           ...(s.time ? [{ id: "cn", role: "button", label: w.go }] : [])
-        ]
+        ] as Partial<MapItem>[]
     const sd = s.details ? summaryDay(s) : 0
     return { url: "https://salon.example/book", title: "Book", lang, more: 0, part: 1, parts: 1, forms: s.details ? [{ n: 0, fillable: true }] : [], text: `${!s.details && s.day === 1 ? FULL[lang] : ""}${s.details && sd ? w.on(sd) : ""}${s.booked ? `\nBooked: ${s.booked}` : ""}`,
       items: items.map((i) => ({ role: "button", label: "", ...i })) as MapItem[] } as PageMap

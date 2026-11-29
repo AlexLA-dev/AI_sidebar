@@ -432,6 +432,9 @@ function stateOf(el: Element, role: Role): string[] {
   return s
 }
 
+// The states a page gives a chosen control (aria-selected, aria-checked, aria-pressed, aria-current).
+const CHOSEN_STATES = new Set(["selected", "checked", "pressed", "current"])
+
 // Class names sites give a day or a slot that can't be chosen.
 const UNAVAILABLE_CLASS = /(^|[-_\s])(disabled|unavailable|not-?available|inactive|blocked|sold-?out|booked|is-?full|outside)([-_\s]|$)/i
 
@@ -525,18 +528,96 @@ const lum = ([r, g, b]: [number, number, number, number]) => {
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
 }
 
-/** The contrast of a control's text against the background behind it (0 when it can't be told). */
-function textContrast(el: Element): number {
+type RGBA = [number, number, number, number]
+/** A fill from a style: its background colour when mostly opaque, else the first colour of a gradient image. */
+function fillOf(style: CSSStyleDeclaration | null): RGBA | null {
+  if (!style) return null
+  const c = rgb(style.backgroundColor ?? "")
+  if (c && c[3] > 0.5) return c
+  const img = style.backgroundImage ?? ""
+  if (/gradient/.test(img)) {
+    const g = rgb(/rgba?\([^)]+\)/.exec(img)?.[0] ?? "")
+    if (g && g[3] > 0.5) return g
+  }
+  return null
+}
+
+/** Decision 33 (b): a control's own fill — its background (a colour or a gradient), a ::before or ::after layer drawn
+ *  under it, or the one child box that covers it; null when it has none of its own. */
+function ownFill(el: Element): RGBA | null {
+  const own = fillOf(styleOf(el))
+  if (own) return own
   const view = el.ownerDocument.defaultView
-  const style = styleOf(el)
+  for (const which of ["::before", "::after"]) {
+    const s = view?.getComputedStyle ? view.getComputedStyle(el, which) : null
+    if (s && s.content && s.content !== "none" && s.content !== "normal") {
+      const f = fillOf(s)
+      if (f) return f
+    }
+  }
+  const kids = Array.from(el.children)
+  if (kids.length === 1) {
+    const a = el.getBoundingClientRect()
+    const b = kids[0].getBoundingClientRect()
+    if (a.width > 0 && b.width >= a.width * 0.8 && b.height >= a.height * 0.8) {
+      const f = fillOf(styleOf(kids[0]))
+      if (f) return f
+    }
+  }
+  // (The box drawn around it: a parent whose only shown child is this control — round 148's probe, a strip's chip is an
+  // «li» with the fill, the pressable «a» inside it, and a hidden «today» line beside.)
+  const p = el.parentElement
+  if (p && p !== el.ownerDocument.body) {
+    const shown = Array.from(p.children).filter((c) => { const st = styleOf(c); return !(st && (st.display === "none" || st.visibility === "hidden")) })
+    if (shown.length === 1 && shown[0] === el) return fillOf(styleOf(p))
+  }
+  return null
+}
+
+/** The background a control's text sits on: its own fill, else the nearest ancestor's (white when none). `layers`
+ *  false reads only its background, not its ::before/::after or child box (cheaper, for dark text on many controls). */
+function backOf(el: Element, layers = true): RGBA {
+  const own = layers ? ownFill(el) : fillOf(styleOf(el))
+  if (own) return own
+  for (let e: Element | null = el.parentElement; e; e = e.parentElement) {
+    const c = fillOf(styleOf(e))
+    if (c) return c
+  }
+  return [255, 255, 255, 1]
+}
+
+/** The element that holds a control's visible words: of its first few text nodes not in a hidden box, the one in the
+ *  largest type (round 148, a salon's day strip: the chip's own colour was the page's dark text, never shown; its day
+ *  number, weekday and month were white spans on the chip's fill). The control itself when it holds its text directly. */
+function textHolder(el: Element): Element {
+  const doc = el.ownerDocument
+  const walker = doc.createTreeWalker(el, 4 /* NodeFilter.SHOW_TEXT */)
+  let best: Element | null = null
+  let size = -1
+  for (let t = walker.nextNode(), n = 0; t && n < 6; t = walker.nextNode()) {
+    const h = t.parentElement
+    if (!h || !(t.textContent ?? "").trim()) continue
+    n++
+    let shown = true
+    for (let e: Element | null = h; e && e !== el.parentElement; e = e.parentElement) {
+      const st = styleOf(e)
+      if (st && (st.display === "none" || st.visibility === "hidden")) { shown = false; break }
+    }
+    if (!shown) continue
+    const px = parseFloat(styleOf(h)?.fontSize ?? "") || 0
+    if (px > size) { best = h; size = px }
+  }
+  return best ?? el
+}
+
+/** The contrast of a control's visible text against its own effective background (0 when it can't be told). */
+function textContrast(el: Element): number {
+  const holder = textHolder(el)
+  const style = styleOf(holder)
   const fg = style ? rgb(style.color) : null
   if (!fg) return 0
-  let bg: [number, number, number, number] | null = null
-  for (let e: Element | null = el; e && !bg; e = e.parentElement) {
-    const c = rgb(styleOf(e)?.backgroundColor ?? "")
-    if (c && c[3] > 0.5) bg = c
-  }
-  bg = bg ?? [255, 255, 255, 1]
+  // (Light text is the case a fill drawn by a layer or a child box matters for: read those only then.)
+  const bg = backOf(holder, lum(fg) > 0.4)
   // A see-through text colour is its blend with the background.
   const mix: [number, number, number, number] = [fg[0] * fg[3] + bg[0] * (1 - fg[3]), fg[1] * fg[3] + bg[1] * (1 - fg[3]), fg[2] * fg[3] + bg[2] * (1 - fg[3]), 1]
   const a = lum(mix)
@@ -766,6 +847,7 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
   const items: Array<MapItem & { order: number; side?: boolean }> = []
   const elements = new Map<MapItem, Element>()
   const looks: Array<{ item: MapItem; el: Element; group: Element | null; contrast: number }> = []
+  const saidUnavailable = new Set<MapItem>()
   const overlays = new Set<Element>()
   const seen = new Set<Element>()
   found.forEach((f, order) => {
@@ -845,7 +927,12 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
     // она»): its class, its fading, or later its text against its siblings'.
     const choice = !item.lock && (role === "button" || role === "option" || role === "radio" || role === "link")
     // (Far from the screen, by its class only: no style is read there — round 140.)
-    if (choice && !item.state?.includes("disabled") && (unavailableByLook(el, far) || unavailableBySaying(el, item.label))) item.state = [...(item.state ?? []), "unavailable"]
+    // (Decision 33 (b): «unavailable» by look is never given to a control the page marks chosen; its words still count.)
+    const ariaChosen = !!item.state?.some((x) => CHOSEN_STATES.has(x))
+    if (choice && !item.state?.includes("disabled") && unavailableBySaying(el, item.label)) {
+      item.state = [...(item.state ?? []), "unavailable"]
+      saidUnavailable.add(item)
+    } else if (choice && !item.state?.includes("disabled") && !ariaChosen && unavailableByLook(el, far)) item.state = [...(item.state ?? []), "unavailable"]
     // (Only dates and times — a short label with a number — are compared with their siblings: a nav bar's styling isn't.)
     if (!far && !item.lock && (role === "button" || role === "option" || role === "radio" || role === "link") && /\d/.test(item.label) && item.label.length <= 30) looks.push({ item, el, group: el.parentElement?.parentElement ?? el.parentElement, contrast: textContrast(el) })
     items.push(item)
@@ -860,8 +947,24 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
     const best = Math.max(...known.map((l) => l.contrast))
     if (best < 3) continue
     for (const l of known) {
-      if (l.contrast < best * 0.55 && !l.item.state?.some((x) => x === "unavailable" || x === "disabled" || x === "selected" || x === "pressed" || x === "current")) l.item.state = [...(l.item.state ?? []), "unavailable"]
+      // (Decision 33: text clear on its own background — 4.5 to 1 or more — is never «faint», however much darker the rest.)
+      if (l.contrast < best * 0.55 && l.contrast < 4.5 && !l.item.state?.some((x) => x === "unavailable" || x === "disabled" || x === "selected" || x === "pressed" || x === "current")) l.item.state = [...(l.item.state ?? []), "unavailable"]
     }
+  }
+  // Decision 33 (a): the page's chosen day or time by look — in a group of four or more where no control carries an aria
+  // chosen state, the only one with a fill of its own that differs from what the rest share, its text clear on that fill,
+  // is «pressed»; never «unavailable» by look (b). Two or more such fills (today and the chosen one): no state by look.
+  for (const group of byGroup.values()) {
+    if (group.length < 4 || group.some((l) => l.item.state?.some((x) => CHOSEN_STATES.has(x)))) continue
+    const backs = group.map((l) => ({ l, own: ownFill(l.el), back: backOf(l.el) }))
+    const near = (a: RGBA, b: RGBA) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 48
+    const shared = backs.map((x) => backs.filter((y) => near(x.back, y.back)).length).reduce((m, n) => Math.max(m, n), 0)
+    const common = backs.find((x) => backs.filter((y) => near(x.back, y.back)).length === shared)!.back
+    const distinct = backs.filter((x) => x.own && !near(x.own, common))
+    if (shared < 3 || distinct.length !== 1) continue
+    const one = distinct[0]
+    if (one.l.item.state?.includes("disabled") || saidUnavailable.has(one.l.item) || textContrast(one.l.el) < 3) continue
+    one.l.item.state = [...(one.l.item.state ?? []).filter((x) => x !== "unavailable"), "pressed"]
   }
 
   // Twins: two controls for one choice, one inside the other with the same words (or one with none) — a day's option
