@@ -3,8 +3,13 @@
 // its nights or its counts. They're recognised by value only — equal to what the page's date or count controls show
 // now, or parseable as dates in ISO (also its compact YYYYMMDD) — never by a site's or a parameter's name. Only those
 // values change to the asked ones; everything else in the address stays.
+// Round 146's gate (the director's rule after dates-inj-text booked a day the person didn't get): a day in the address is
+// the page's only when the page confirms it — a control or its text shows that day set now. An ISO value the page doesn't
+// show (a list of full days, a post's date, a filter) is never the stay's, so it's neither changed nor read as «other
+// days»; an address whose days the page can't confirm isn't used there.
 
 import { countKind } from "./counts.ts"
+import { showsDay } from "./dates.ts"
 import type { PageMap } from "./types.ts"
 
 export interface AddressAsk {
@@ -117,7 +122,8 @@ export function addressWithDates(map: PageMap, ask: AddressAsk): AddressChange |
   for (const s of slots) {
     const d = dateOf(s.value, shown, (map.lang ?? "").toLowerCase())
     // (Only a day near the asked one: a post's or a page's own date a year off isn't the stay's.)
-    if (d && Math.abs(Date.parse(d.iso) - Date.parse(ask.date)) <= 400 * 86_400_000) dates.push({ ...s, ...d })
+    // (Only a day the page confirms now: its control shows this value, or the page shows that day set.)
+    if (d && Math.abs(Date.parse(d.iso) - Date.parse(ask.date)) <= 400 * 86_400_000 && (shown.includes(s.value.trim()) || showsDay(map, d.iso))) dates.push({ ...s, ...d })
   }
   if (!dates.length || dates.length > 2) return null
   dates.sort((a, b) => a.iso.localeCompare(b.iso))

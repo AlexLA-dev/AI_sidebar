@@ -17,17 +17,22 @@ const map = (url: string, items: Partial<MapItem>[] = [], over: Partial<PageMap>
   items: items.map((i, n) => ({ id: String(n + 1), role: "textbox", label: "", ...i })) as MapItem[], ...over }) as PageMap
 const STAY = { date: "2026-12-04", end: "2026-12-06", nights: 2 }
 
+// (Round 146's gate: an address day is the page's only when the page shows it set — here its two date controls.)
+const shownAt = (url: string, ...days: string[]) => map(url, days.map((d, n) => ({ role: "button", label: n ? "Check-out" : "Check-in", value: d })))
+
 test("26: ISO days in the query, changed alone; everything else kept", () => {
-  const ch = addressWithDates(map("https://stays.example/search?city=Paris&checkin=2026-12-01&checkout=2026-12-03&adults=2&sort=price"), STAY)
+  const ch = addressWithDates(shownAt("https://stays.example/search?city=Paris&checkin=2026-12-01&checkout=2026-12-03&adults=2&sort=price", "2026-12-01", "2026-12-03"), STAY)
   assert.equal(ch?.url, "https://stays.example/search?city=Paris&checkin=2026-12-04&checkout=2026-12-06&adults=2&sort=price")
   assert.deepEqual(ch?.changed, ["checkin 2026-12-01 → 2026-12-04", "checkout 2026-12-03 → 2026-12-06"])
   // (By value, never by name: the same days under any names, compact ISO too, and in the path.)
-  assert.equal(addressWithDates(map("https://stays.example/s?a=2026-12-01&b=2026-12-03"), STAY)?.url, "https://stays.example/s?a=2026-12-04&b=2026-12-06")
-  assert.equal(addressWithDates(map("https://stays.example/s?d1=20261201&d2=20261203"), STAY)?.url, "https://stays.example/s?d1=20261204&d2=20261206")
-  assert.equal(addressWithDates(map("https://stays.example/hotels/paris/2026-12-01/2026-12-03"), STAY)?.url, "https://stays.example/hotels/paris/2026-12-04/2026-12-06")
-  assert.equal(addressWithDates(map("https://stays.example/s?checkin=2026-12-04&checkout=2026-12-06"), STAY), null, "nothing to change")
+  assert.equal(addressWithDates(shownAt("https://stays.example/s?a=2026-12-01&b=2026-12-03", "2026-12-01", "2026-12-03"), STAY)?.url, "https://stays.example/s?a=2026-12-04&b=2026-12-06")
+  assert.equal(addressWithDates(shownAt("https://stays.example/s?d1=20261201&d2=20261203", "2026-12-01", "2026-12-03"), STAY)?.url, "https://stays.example/s?d1=20261204&d2=20261206")
+  assert.equal(addressWithDates(shownAt("https://stays.example/hotels/paris/2026-12-01/2026-12-03", "2026-12-01", "2026-12-03"), STAY)?.url, "https://stays.example/hotels/paris/2026-12-04/2026-12-06")
+  assert.equal(addressWithDates(shownAt("https://stays.example/s?checkin=2026-12-04&checkout=2026-12-06", "2026-12-04", "2026-12-06"), STAY), null, "nothing to change")
   assert.equal(addressWithDates(map("https://stays.example/s?city=Paris"), STAY), null, "no days in it")
   assert.equal(addressWithDates(map("https://blog.example/2019-05-01/paris"), STAY), null, "a day a year off isn't the stay's")
+  // (The gate's rule: days the page doesn't confirm — no control or text shows them set — aren't the page's: not used.)
+  assert.equal(addressWithDates(map("https://stays.example/s?a=2026-12-01&b=2026-12-03"), STAY), null, "not confirmed on the page")
 })
 
 test("26: local formats in four scripts — recognised only as the page's own controls show them now", () => {
@@ -46,9 +51,9 @@ test("26: local formats in four scripts — recognised only as the page's own co
 })
 
 test("26: nights beside one date; people split in two values (adults changed, children kept)", () => {
-  const n = addressWithDates(map("https://stays.example/s?date=2026-12-01&n=2", [], { text: "Stays in Paris · 2 nights" }), { date: "2026-12-04", end: "2026-12-07", nights: 3 })
+  const n = addressWithDates(map("https://stays.example/s?date=2026-12-01&n=2", [{ role: "button", label: "Check-in", value: "2026-12-01" }], { text: "Stays in Paris · 2 nights" }), { date: "2026-12-04", end: "2026-12-07", nights: 3 })
   assert.equal(n?.url, "https://stays.example/s?date=2026-12-04&n=3")
-  const p = addressWithDates(map("https://stays.example/s?in=2026-12-01&out=2026-12-03&a=1&c=0", [{ role: "combobox", label: "Adults", value: "1" }]), { ...STAY, people: 2 })
+  const p = addressWithDates(map("https://stays.example/s?in=2026-12-01&out=2026-12-03&a=1&c=0", [{ role: "button", label: "Check-in", value: "2026-12-01" }, { role: "button", label: "Check-out", value: "2026-12-03" }, { role: "combobox", label: "Adults", value: "1" }]), { ...STAY, people: 2 })
   assert.equal(p?.url, "https://stays.example/s?in=2026-12-04&out=2026-12-06&a=2&c=0")
 })
 

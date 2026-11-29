@@ -1221,9 +1221,9 @@ export function bookingDays(state: AgentState, map: PageMap): { date: string; da
   }
   if (showsDay(map, b.date)) return { date: b.date }
   if (replied.length) return { date: replied[0] }
-  if (state.picked?.date) return { date: state.picked.date }
-  // (A table left on the page's own day, another one set, while the strip merely offered the asked one.)
-  if (state.sawDate && !otherDaySet(map, b.date)) return { date: b.date }
+  // (Round 146's gate, the director: this check reads the day the page shows chosen, never the day the device last set —
+  // the device's own day counts only while the page shows it.)
+  if (state.picked?.date && showsDay(map, state.picked.date)) return { date: state.picked.date }
   return null
 }
 
@@ -3120,6 +3120,14 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
     }
   }
   if (r.fallback) state.datesNone = [...(state.datesNone ?? []), page].slice(-12)
+  // (Round 146's gate, the director: after any change of dates the device made — the address, the controls, the repair,
+  // the walk over empty days — it reads the page's controls; a day the page doesn't show set is said not confirmed.)
+  if (r.landed && !r.stopped) {
+    const endNow = nights ? addDays(r.landed, nights) : undefined
+    const seen = await io.map({}).catch(() => null)
+    const ok = !!seen && showsDay(seen, r.landed) && (!endNow || showsDay(seen, endNow))
+    r = { ...r, line: `${r.line}; ${ok ? `the page shows ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set` : `not confirmed: the page doesn't show ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set — the booking's step isn't pressed until it does`}` }
+  }
   if (r.landed) {
     state.sawDate = true
     state.picked = { date: r.landed }
@@ -3163,7 +3171,9 @@ export function otherShown(map: PageMap, date: string, end?: string): string | n
   } catch {
     return null
   }
-  const off = days.filter((d) => d !== date && d !== end)
+  // (Round 146's gate: an address day counts only when the page shows it set too — a list of full days or a filter's
+  // date in the address isn't the page's chosen day.)
+  const off = days.filter((d) => d !== date && d !== end && showsDay(map, d))
   return off.length && !days.includes(date) ? `the page's address carries ${off.slice(0, 2).join(", ")}` : null
 }
 
