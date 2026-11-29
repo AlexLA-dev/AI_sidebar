@@ -145,3 +145,27 @@ test("a list's own title over its groups (an h2 over h3 groups) is never a close
     assert.deepEqual(names, [...w.groups], lang)
   }
 })
+
+test("35c, round 148's real rows: a cookie layer's own button on a service list (one of its kind) is never the unread-row card (four scripts)", async () => {
+  for (const lang of Object.keys(W) as Lang[]) {
+    const w = W[lang]
+    const acts: ToolCall[] = []
+    const replies = [{ ok: true, call: { tool: "click", id: "ck", why: "" }, verdict: { cls: "free", reason: "click" } }]
+    const io = {
+      map: async () => ({ url: "https://salon.example/venue", title: w.venue, lang, more: 0, part: 1, parts: 1, forms: [], text: w.rows.map((r) => `${r} · 30 min · €25 ${w.choose}`).join(" "),
+        items: [{ id: "c0", role: "button", label: w.choose }, { id: "c1", role: "button", label: w.choose }, { id: "ck", role: "button", label: "Cookie settings" }] }) as unknown as PageMap,
+      act: async (c: ToolCall) => {
+        acts.push(c)
+        if (c.tool === "rows") return { ok: true, note: "no row", data: JSON.stringify({ rows: [], groups: [], service: 3, near: [] }) }
+        if (c.tool === "rowtext") return { ok: true, note: "row unread", data: "", near: "cookies" }
+        return { ok: true, note: "the page changed", changed: true }
+      },
+      waitPage: async () => {}, ask: async () => replies.shift() ?? { ok: true, call: { tool: "done", summary: "x", why: "" }, verdict: { cls: "free", reason: "read" } },
+      save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 4, planning: false,
+      device: async () => ({ reminders: "yes", calendar: "none" }), rules: async () => DEFAULT_RULES, playbook: { get: async () => null, put: async () => {} }
+    } as unknown as RunnerIO
+    const st = await drive(planned(lang), io)
+    assert.notEqual(st.pending?.verdict.reason, "service_other", `${lang}: ${st.log.map((l) => l.result).join(" | ")}`)
+    assert.ok(acts.some((a) => a.tool === "click" && a.id === "ck"), lang)
+  }
+})

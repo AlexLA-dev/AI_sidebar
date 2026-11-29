@@ -1098,7 +1098,10 @@ async function serviceOther(state: AgentState, io: RunnerIO, map: PageMap, call:
   }
   // (Decision 35 (c): a press on a service list whose row the hands can't read — rows sharing one box — is never «the
   // plan's service»: the person's card, worded as not read, with the words just before the control.)
-  if (!row && call.id && r35ServiceList(state, map)) {
+  // (Round 148's real rows: the card fired on a cookie layer's «Настроить параметры» and «Закрыть» on a service list — only a
+  // press among two or more same-labelled controls is a list's unread row, the shape 35 (c) was made for.)
+  const twins = map.items.filter((i) => i.label.trim().toLocaleLowerCase() === label.toLocaleLowerCase()).length >= 2
+  if (!row && call.id && twins && item.where !== "dialog" && r35ServiceList(state, map)) {
     state.serviceOffer = { asked: terms[0], row: (near || label).slice(0, 80), unread: true }
     return true
   }
