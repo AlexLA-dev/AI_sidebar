@@ -191,3 +191,30 @@ test("30: no to the closest row — the next card is the pressed row, as before;
   assert.equal(su.pending?.serviceOther?.row, OTHER.en)
   assert.equal(su.serviceRows?.closest, undefined)
 })
+
+// ---- the director's question on decision 29 (round 148): a group press is classed like any press, and stays in the list
+
+test("29: a closed «group» that is a sign-in, a payment or a submit control is never pressed; the list's groups are (four scripts)", async () => {
+  const BAD: Record<Lang, string[]> = { en: ["Sign in", "Pay now"], ru: ["Войти", "Оплатить"], ja: ["ログイン", "支払う"], ar: ["تسجيل الدخول", "ادفع الآن"] }
+  for (const lang of Object.keys(LANGS) as Lang[]) {
+    const names = [...BAD[lang], ...LANGS[lang].groups]
+    // (The service's row behind the fourth name — «Haircuts»-like, index 4 in this list.)
+    const t = hands(lang, names, 4)
+    await drive(planned(lang), t.x)
+    assert.ok(!opens(t.acts).includes("g0") && !opens(t.acts).includes("g1"), `${lang}: ${opens(t.acts).join(", ")}`)
+    assert.ok(opens(t.acts).includes("g4"), `${lang}: ${opens(t.acts).join(", ")}`)
+  }
+})
+
+test("29 (hands): menus, filters, pop-ups, a form's toggle and a lone toggle are never closed groups — only the list's run (four scripts)", () => {
+  for (const lang of Object.keys(LANGS) as Lang[]) {
+    const g = LANGS[lang].groups
+    const doc = dom(`<h1>Salon</h1><h2>Services</h2>
+      <div class="bar"><button aria-expanded="false" aria-haspopup="menu">Sort</button><div role="listbox"><div aria-expanded="false" tabindex="0">Filters</div></div></div>
+      <form><button type="button" aria-expanded="false">Guests</button></form>
+      <section><div><button aria-expanded="false">More</button></div></section>
+      <div class="list">${g.map((n) => `<div class="grp"><h3>${n}</h3><div class="rows"></div></div>`).join("")}</div>`)
+    const names = lib.closedGroups(doc).map((x) => x.name)
+    assert.deepEqual(names, [...g], `${lang}: ${names.join(" | ")}`)
+  }
+})

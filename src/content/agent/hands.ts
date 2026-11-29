@@ -609,6 +609,8 @@ function headRank(el: Element): number {
 
 /** The next heading after this one in the document is of a lower rank (h2 → h3): this one titles a section of groups. */
 function titleOverGroups(el: Element): boolean {
+  // (Only a heading titles a section; a closed button among the groups is judged as a group.)
+  if (!el.matches(GROUP_HEAD)) return false
   const all = Array.from(el.ownerDocument.querySelectorAll(GROUP_HEAD))
   const next = all[all.indexOf(el) + 1]
   return !!next && !el.contains(next) && headRank(next) > headRank(el)
@@ -650,6 +652,14 @@ export function closedGroups(doc: Document): Array<{ id: string; name: string }>
     // (A section's own title over groups with headings of a lower rank — «Choose a service» over «Haircuts», «Beard» — is
     // the list's title, not a closed group: round 148's diagnosis.)
     if (titleOverGroups(el)) continue
+    // (Decision 29, the director's question: «aria-expanded=false» also marks menus, filters and pop-ups — a menu button, a
+    // sort or filter dropdown, an account toggle. Never those; and a closed control that isn't a heading counts only in a
+    // run of two or more such groups beside one another.)
+    if (el.closest('[role=menu], [role=menubar], [role=listbox], [role=combobox], [role=search], form, dialog, [role=dialog]') || el.hasAttribute("aria-haspopup") || el.closest("[aria-haspopup]")) continue
+    if (!el.matches(GROUP_HEAD) && !el.querySelector(GROUP_HEAD)) {
+      const peers = el.parentElement?.parentElement ? Array.from(el.parentElement.parentElement.querySelectorAll(`[aria-expanded="false"], ${GROUP_HEAD}`)).filter((x) => x !== el && !x.contains(el)) : []
+      if (!peers.length) continue
+    }
     const name = textOf(el)
     if (name.length < 2 || name.length > 40) continue
     const marked = el.getAttribute("aria-expanded") === "false" || !!el.querySelector('[aria-expanded="false"]') || !!el.closest('[aria-expanded="false"]')

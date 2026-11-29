@@ -10,7 +10,7 @@
 // - «no date control recognised»: the model presses by hand, under today's day rules.
 
 import { addDays, looksLikeSlot, timesIn } from "./rules.ts"
-import { dayItems, dayWords, isDateLabel, monthIn } from "./dates.ts"
+import { dayItems, dayWords, isDateLabel, monthIn, weekdayIn } from "./dates.ts"
 import type { MapItem, PageMap } from "./types.ts"
 
 export const MAX_DAYS = 7
@@ -101,6 +101,16 @@ const LIST_ROW = /\d\s?(?:min|мин|хв|分|분|dk|phút|دقيقة|h\s?\d{1,2
 // inside the date control's own dialog or form, or come with the picker; never by the place rule alone.
 const CHOOSE_LIKE = /^\s*(ok|okay|done|select|choose|confirm|выбрать|готово|обрати|вибрати|auswählen|wählen|fertig|ok|choisir|sélectionner|valider|terminé|elegir|seleccionar|listo|hecho|scegli|seleziona|fatto|escolher|selecionar|pronto|concluir|seç|tamam|選択|選ぶ|決定|完了|선택|확인|완료|选择|确定|完成|選擇|確定|chọn|xong|اختر|اختيار|تم|موافق)\s*$/iu
 
+/** Decision 36 (f): the control's row carries no words but its own label and day or time words (a month, a weekday, a
+ *  number, a time) — a specialist's or a service's «Выбрать» has a name beside it. */
+function onlyDayWords(row: string, label: string): boolean {
+  const rest = row.toLocaleLowerCase().split(label.trim().toLocaleLowerCase()).join(" ").replace(/\d{1,2}[:.]\d{2}/g, " ").replace(/\s+/g, " ").trim()
+  if (!/\p{L}/u.test(rest)) return true
+  // (A whole date as the page writes it — «Thứ Sáu, 4 tháng 12», «Пятница, 4 декабря» — or words each a month or weekday.)
+  if (rest.length <= 40 && isDateLabel(rest)) return true
+  return rest.split(/[\s,.;:·•|()\[\]«»"'\/–—-]+/u).filter((t) => /\p{L}/u.test(t)).every((t) => monthIn(t) >= 0 || weekdayIn(t))
+}
+
 /** Decision 36, with no control qualifying by (a): the old rule of the place — the one control there, its label no other
  *  control's, not a choose / select / confirm word, not in a list's row. */
 async function placeApplies(io: DatesIO, map: PageMap, cands: MapItem[]): Promise<MapItem[]> {
@@ -130,6 +140,9 @@ async function ownApplies(io: DatesIO, map: PageMap, day: MapItem | null, before
     if (map.items.filter((x) => x.id !== i.id && fold(x.label) === fold(i.label)).length) continue
     const row = io.rowOf ? await io.rowOf(i).catch(() => "") : ""
     if (row && LIST_ROW.test(row)) continue
+    // (36 (f): a choose / select / confirm / ok word is the picker's apply only when nothing but day or time words stand
+    // in its row beside it.)
+    if (CHOOSE_LIKE.test(i.label) && row && !onlyDayWords(row, i.label)) continue
     out.push(i)
   }
   return out
