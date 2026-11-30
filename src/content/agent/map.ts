@@ -200,6 +200,31 @@ function dayHeader(el: Element): "expanded" | "collapsed" | null {
   return boxShown(next) ? "expanded" : "collapsed"
 }
 
+// Round 150, from round 149's corpus (a salon marketplace's mobile picker: each time a plain <div> with its own fill, no role,
+// no pointer, a framework's own click handler — the day's times read as none, while the hidden desktop copy held buttons):
+// a short box whose words are one time, drawn as its own box (a fill or a border of its own, or a pointer), in a row of two
+// or more such boxes, not a control nor inside or around one, is a slot control.
+function slotBox(el: Element): boolean {
+  if (el.childElementCount > 3 || NOT_BY_LOOK.test(el.tagName)) return false
+  const raw = el.textContent ?? ""
+  if (raw.length > 30 || !/\d[:h.]\d/.test(raw)) return false
+  const t = squash(raw, 20)
+  if (!t || !TIME_LABEL.test(t) || t.length > 12) return false
+  if (el.parentElement && squash(el.parentElement.textContent, 20) === t) return false
+  if (el.matches(CONTROL) || el.closest(CONTROL) || el.querySelector(CONTROL)) return false
+  const p = el.parentElement
+  if (!p || Array.from(p.children).filter((c) => c !== el && TIME_LABEL.test(squash(c.textContent, 20))).length < 1) return false
+  if (!boxShown(el)) return false
+  const r = el.getBoundingClientRect()
+  if (r.width < 8 || r.height < 8) return false
+  const st = styleOf(el)
+  if (!st) return false
+  const parentBg = styleOf(p)?.backgroundColor
+  const ownBg = !transparent(st.backgroundColor) && st.backgroundColor !== parentBg
+  const border = ["Top", "Right", "Bottom", "Left"].some((x) => parseFloat((st as any)[`border${x}Width`] ?? "0") >= 1 && (st as any)[`border${x}Style`] !== "none")
+  return ownBg || border || st.cursor === "pointer"
+}
+
 function collect(doc: Document): Found[] {
   const out: Found[] = []
   const view = doc.defaultView
@@ -213,7 +238,7 @@ function collect(doc: Document): Found[] {
         else if (dayHeader(el)) {
           dayHeads.set(el, dayHeader(el)!)
           out.push({ el, frame, dx, dy })
-        } else if (pressableByLook(el, dy, height, width)) {
+        } else if (pressableByLook(el, dy, height, width) || slotBox(el)) {
           byLook.add(el)
           lookThisBuild.add(el)
           out.push({ el, frame, dx, dy })
