@@ -161,6 +161,9 @@ export interface PlanBooking {
   windowFixed?: boolean
   // The time the request itself names (HH:MM), before the rules widen it: a booked time that isn't it is a deviation.
   at?: string
+  // Decision 50 (round 151): the named time is exact — the request names it with no word of approximation; set by the
+  // device, never by the model.
+  atExact?: boolean
   // Decision 20: a clock time the request states as a bound, with its direction (the plan reports it): «after 18:00»,
   // «не раньше 18:00», «18時以降» → notBefore 18:00; «before 20:00», «until 20:00» → notAfter 20:00. The window can't
   // cross it (bookingOf clamps from/until to it); the rules widen a window only on the side the request left open.

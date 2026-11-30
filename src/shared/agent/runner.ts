@@ -1729,6 +1729,7 @@ async function planStep(state: AgentState, io: RunnerIO, map: PageMap, keys: str
   // The window's days, worked out here from its kind (round 142, the director's item 4); a request for «the first free
   // time» that names no window takes the standing rule's «up to N days later».
   if (plan.booking) Object.assign(plan.booking, windowOf(plan.booking, localDay(), rules.days ?? 0, nightsIn(state.request), plan.booking.tz || localZone()))
+  if (plan.booking) exactTime(plan.booking, state.request)
   // A request that gives a window of days (round 141, the director's 8c): the day is the window's, never a question —
   // set_dates goes through it (a plan asked «which check-in day?» on «any two nights this month»).
   if (plan.booking?.dayLast || (plan.booking?.window && plan.booking.window !== "none")) plan.questions = plan.questions.filter((q) => !dayQuestion(q))
@@ -2355,7 +2356,21 @@ export function limitWhy(state: AgentState, map: PageMap): { why: string; rule: 
   return { rule: "price_basis", why: `the person's limit is ${limit}, and the page shows no amount of that basis — it shows ${found}${basesIn(map.text ?? "").length > 1 ? " (different bases: never compare or add them)" : ""}: no booking's press yet — ask the person once whether it fits their limit (ask_user, the page's amounts with their bases as shown), never work it out against the limit yourself` }
 }
 
+// Decision 50: a word of approximation beside a clock time, in the 15 languages — the only thing that loosens a named time.
+const APPROX_TIME = /(?<!\p{L})(around|about|approx\p{L}*|roughly|or so|circa|ca\.|etwa|gegen|ungefähr|so um|vers|environ|aux alentours|hacia|sobre las|alrededor|aproximadamente|verso|intorno|più o meno|cerca de|por volta|lá pelas|civarı|gibi|sularında|около|примерно|приблизительно|ближе к|близько|приблизно|десь|khoảng|tầm|chừng|حوالي|تقريبا|نحو)(?!\p{L})|[~≈]|頃|ごろ|くらい|ぐらい|쯤|경에|左右|大约|大概|前后|前後/iu
+/** Decision 50: the device, not the plan, decides whether the request's named time is exact — a clock time with no word of
+ *  approximation beside it in the person's words: the window is that time, whatever the plan's from and until say. */
+export function exactTime(b: PlanBooking, request: string): void {
+  if (!b.at || DAY_KINDS.has(b.kind) || APPROX_TIME.test(request)) return
+  if (!timesIn(request).includes(b.at)) return
+  b.atExact = true
+  b.from = b.at
+  b.until = b.at
+}
+
 export function boundWhy(b: PlanBooking, time: string): string | null {
+  // (Decision 50: a named time is exact — another time is the person's to agree, with the page's nearest free times.)
+  if (b.atExact && b.at && time !== b.at) return `${time} isn't the time the request names (${b.at}, exactly): choose ${b.at}, or if the page has no ${b.at}, ask_user with the page's nearest free times`
   if (b.notBefore && time < b.notBefore) return `${time} is outside the time the request states (not before ${b.notBefore}): choose a slot at ${b.notBefore} or later, or ask with the page's nearest real slots`
   if (b.notAfter && time > b.notAfter) return `${time} is outside the time the request states (not after ${b.notAfter}): choose a slot at ${b.notAfter} or earlier, or ask with the page's nearest real slots`
   return null
