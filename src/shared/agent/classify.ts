@@ -318,7 +318,9 @@ function pressClass(map: PageMap, item: MapItem, host: string, booking = false):
   // «Next», «Checkout» move the purchase forward and are the person's own there.)
   const quiet = item.role === "tab" || item.role === "option" || item.role === "summary" || item.role === "menuitem" || (hit?.kind === "nav" && (!map.pay || NAV_AWAY_SET.has(hit.word))) || hit?.kind === "reject"
   if (map.pay && !quiet && !(item.role === "link" && !form)) return verdict("self", "pay")
-  if (form?.secret && (hit?.kind === "submit" || hit?.kind === "weak" || hit?.kind === "send")) return verdict("self", "auth")
+  // (Decision 39 amended: a sign-in form's press, or a details form's that can't go without its password — the account step.)
+  const authForm = form !== undefined && (signInForm(map, form.n) || secretNeeded(map, form.n))
+  if (authForm && (hit?.kind === "submit" || hit?.kind === "weak" || hit?.kind === "send")) return verdict("self", "auth")
   // «Continue with Google / Apple»: a sign-in with another account, the person's.
   if (SOCIAL_SIGNIN.test(item.label)) return verdict("self", "auth")
   if (hit) {
@@ -333,12 +335,12 @@ function pressClass(map: PageMap, item: MapItem, host: string, booking = false):
     // The cart: asked first, but undone on the site (the card doesn't say «can't be undone»).
     if (hit.kind === "submit") return verdict("confirm", CART.test(hit.word) ? "cart" : "submit")
     if (hit.kind === "weak") return form?.fillable ? verdict("confirm", "submit") : verdict("free", "weak")
-    if (hit.kind === "nav") return form?.secret ? verdict("self", "auth") : verdict("free", "nav")
+    if (hit.kind === "nav") return authForm ? verdict("self", "auth") : verdict("free", "nav")
   }
   // No word we know: by what the control is.
   const submits = item.type === "submit" || item.type === "image" || (item.role === "button" && form !== undefined && item.type !== "button" && item.type !== "reset")
   if (submits && form) {
-    if (form.secret) return verdict("self", "auth")
+    if (authForm) return verdict("self", "auth")
     if (form.otherSite) return verdict("confirm", "other_site")
     if (form.fillable) return verdict("confirm", "submit")
   }
@@ -358,18 +360,57 @@ function funnelFree(map: PageMap, item: MapItem): boolean {
   return FUNNEL_FIELDS.has(item.role) || isDateLabel(item.label) || looksLikeSlot(item.label) || !!counterPress(item, map)
 }
 
-// (Decision 39: a page that signs in, by its address or title, in the 15 languages.)
-const SIGNIN_PAGE = /(log-?in|sign-?in|signin|auth|oidc|oauth|account\/login|ログイン|войти|вход|увійти|anmelden|connexion|se connecter|iniciar sesi[oó]n|accedi|entrar|giri[sş] yap|로그인|登录|登入|đăng nhập|تسجيل الدخول)/iu
+// (Decision 39: a page that signs in, by its address or title, in the 15 languages. Round 150, the director: the words
+// bounded — by path separators and whole words, so «author», «authority» or «/logins-help» don't read as one; the scripts
+// written without spaces between words keep the word as it is.)
+const SIGNIN_WORD = /(?<![\p{L}\p{N}])(log[- ]?in|log[- ]?on|sign[- ]?in|auth|authenticate|authentication|oidc|oauth2?|openid|anmelden|connexion|se connecter|iniciar sesi[oó]n|accedi|entrar|giri[sş] yap|войти|вход|увійти|đăng nhập|تسجيل الدخول)(?![\p{L}\p{N}])|ログイン|로그인|登录|登入/iu
+export function signInPage(map: { url: string; title?: string }): boolean {
+  let where = map.url
+  try {
+    const u = new URL(map.url)
+    where = `${u.hostname} ${decodeURIComponent(u.pathname)} ${u.search}`
+  } catch {}
+  return SIGNIN_WORD.test(`${where} ${map.title ?? ""}`)
+}
 
-/** Decision 39: a field of a sign-in or registration form — its form holds a password field, the field is a username or
- *  passkey field, or it is an identifier-first sign-in page's e-mail or phone field. */
+const FILL_ROLES = new Set(["textbox", "textarea", "editor", "select", "combobox"])
+/** An identifier field: an e-mail, a phone, a username or a passkey one. */
+function identifierField(i: MapItem): boolean {
+  return i.type === "email" || i.type === "tel" || /(^|\s)(email|tel|username|webauthn)(\s|$)/.test(i.auto ?? "")
+}
+/** The fields of the form `n` someone would fill, the secret ones apart. */
+function formFields(map: PageMap, n: number): MapItem[] {
+  return map.items.filter((i) => i.form === n && FILL_ROLES.has(i.role) && i.lock !== "secret" && i.type !== "search" && i.type !== "hidden")
+}
+
+/** Decision 39, amended (round 149: a table site's guest booking form with an optional account password in it stopped as a
+ *  sign-in, with no detail filled — the director's own rule, too wide). A form is a sign-in only when it is an identifier
+ *  and a secret: besides the secret field at most two fields to fill, each an e-mail, a phone, a username or a passkey one. */
+export function signInForm(map: PageMap, n: number | undefined): boolean {
+  if (n === undefined) return false
+  const form = map.forms.find((f) => f.n === n)
+  const secret = !!form?.secret || map.items.some((i) => i.form === n && i.lock === "secret")
+  if (!secret) return false
+  const fields = formFields(map, n)
+  return fields.length <= 2 && fields.every(identifierField)
+}
+
+/** (c) A booking's details form with a password in it: the password is never typed, and its submit is the person's account
+ *  step only when the form can't be sent without it — the password field is shown, required and empty. */
+export function secretNeeded(map: PageMap, n: number | undefined): boolean {
+  if (n === undefined) return false
+  return map.items.some((i) => i.form === n && i.lock === "secret" && (i.state ?? []).includes("required") && !(i.state ?? []).includes("filled"))
+}
+
+/** Decision 39 (amended in round 150): a field of a sign-in — an identifier-and-secret form (above), a username or passkey
+ *  field, or an identifier field on an identifier-first sign-in page (by its address or title, the words bounded) whose form
+ *  holds nothing but identifiers. A form with the person's details beyond that is the booking's, password or not. */
 export function signInField(map: PageMap, item: MapItem): boolean {
-  const form = item.form !== undefined ? map.forms.find((f) => f.n === item.form) : undefined
-  if (form?.secret) return true
-  if (item.form !== undefined && map.items.some((i) => i.form === item.form && i.lock === "secret")) return true
+  if (signInForm(map, item.form)) return true
   if (/(^|\s)(username|webauthn)(\s|$)/.test(item.auto ?? "")) return true
-  const contact = item.type === "email" || item.type === "tel" || /(^|\s)(email|tel)(\s|$)/.test(item.auto ?? "")
-  return contact && SIGNIN_PAGE.test(`${map.url} ${map.title}`)
+  if (!identifierField(item) || !signInPage(map)) return false
+  const fields = item.form !== undefined ? formFields(map, item.form) : map.items.filter((i) => FILL_ROLES.has(i.role) && i.lock !== "secret" && i.where === undefined)
+  return fields.length <= 2 && fields.every(identifierField)
 }
 
 export function classify(call: ToolCall, ctx: StepContext): StepVerdict {
