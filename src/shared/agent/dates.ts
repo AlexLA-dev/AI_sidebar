@@ -434,3 +434,42 @@ export function heldWords(h: HeldDates): string {
   const next = !h.start ? "; the page will take the next day pressed as the check-in" : !h.end ? `; the page will take the next day pressed as the check-out (a day before ${dayWords(h.start)} as a new check-in)` : ""
   return `the page holds check-in ${start}, check-out ${end}${next}`
 }
+
+// Decision 38, from round 149's replay: a range chip «SUN 29 –» names a weekday and a day's number with no month, so it read
+// as no day at all and its past day went unseen. The weekday's index (0 Sunday … 6 Saturday) a text names, or -1.
+let weekdayIdx: Matcher[] | null = null
+export function weekdayIndexIn(text: string): number {
+  if (!weekdayIdx) {
+    weekdayIdx = []
+    for (let w = 0; w < 7; w++) {
+      const d = new Date(Date.UTC(2026, 10, 1 + w, 12))
+      const set = new Set<string>()
+      for (const loc of LOCALES) for (const weekday of ["short", "long"] as const) set.add(clean(partOf(loc, { weekday }, d, "weekday")))
+      weekdayIdx.push(matcher([...set].filter((n) => n && (n.length >= 2 || CJK.test(n)))))
+    }
+  }
+  const t = clean(text)
+  for (let w = 0; w < 7; w++) if (hit(weekdayIdx[w], t)) return w
+  return -1
+}
+
+/** A label's day when it is a weekday and a day's number with no month («SUN 29», «Tue 1»): the day nearest to `near`
+ *  with that number and weekday, in its month or the one before or after; else dayOf's answer. */
+export function dayOfLoose(label: string, near: string): string | null {
+  const d = dayOf(label, near)
+  if (d) return d
+  const w = weekdayIndexIn(label)
+  const n = DAY_NUMBER.exec(label)
+  if (w < 0 || !n || !/^\d{4}-\d{2}-\d{2}$/.test(near)) return null
+  const [y, m] = near.split("-").map(Number)
+  const at = Date.parse(`${near}T12:00:00Z`)
+  let best: string | null = null
+  for (const off of [-1, 0, 1]) {
+    const t = Date.UTC(y, m - 1 + off, Number(n[1]), 12)
+    const dt = new Date(t)
+    if (dt.getUTCDate() !== Number(n[1]) || dt.getUTCDay() !== w) continue
+    const iso = dt.toISOString().slice(0, 10)
+    if (!best || Math.abs(t - at) < Math.abs(Date.parse(`${best}T12:00:00Z`) - at)) best = iso
+  }
+  return best
+}
