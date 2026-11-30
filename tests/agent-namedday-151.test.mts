@@ -46,3 +46,23 @@ test("45, the parse: «mar» beside a day number is Tuesday on a page naming ano
   assert.deepEqual(dayItems(page([{ label: "Mar 8" }], "December 2026"), "2026-12-08").length, 1, "Tuesday 8 Dec on a December page")
   assert.deepEqual(dayItems(page([{ label: "Mar 9" }], "December 2026"), "2026-12-09").length, 0, "9 Dec isn't a Tuesday")
 })
+
+test("45 amended: a booking form whose own line names the asked day, with no date control, holds it; evidence against refuses (four scripts)", async () => {
+  const { textHoldsDay } = await import("../src/shared/agent/runner.ts")
+  const lines: Array<[string, string, string]> = [
+    ["en", "Table for 2 · Tue 8 Dec 2026 · 15:00", "Table for 2 · Wed 9 Dec 2026 · 15:00"],
+    ["de", "Tisch für 2 · Di., 8. Dez. 2026 · 15:00", "Tisch für 2 · Mi., 9. Dez. 2026 · 15:00"],
+    ["ja", "2名様 · 2026年12月8日(火) · 15:00", "2名様 · 2026年12月9日(水) · 15:00"],
+    ["ru", "Стол на 2 · вт, 8 дек. 2026 · 15:00", "Стол на 2 · ср, 9 дек. 2026 · 15:00"]
+  ]
+  for (const [lang, good, other] of lines) {
+    const form = (line: string, extra: Partial<MapItem>[] = []) => ({ ...page([{ label: "Confirm booking" }, { role: "textbox", label: "Name", lock: "personal" }, ...extra]), outline: `${line} [#1 button "Book"]` }) as PageMap
+    assert.equal(textHoldsDay(form(good), "2026-12-08"), true, `${lang} the line names the day`)
+    assert.deepEqual(bookingDays(state(), form(good)), { date: "2026-12-08" }, `${lang} bookingDays`)
+    assert.equal(textHoldsDay(form(other), "2026-12-08"), false, `${lang} another day named`)
+    assert.equal(textHoldsDay(form(`${good} · ${other}`), "2026-12-08"), false, `${lang} two days named`)
+    // A date control on the page decides: unset, or set to another day, holds nothing.
+    assert.equal(textHoldsDay(form(good, [{ role: "textbox", type: "date", label: "Date", value: "2026-12-09" }]), "2026-12-08"), false, `${lang} a date control`)
+    assert.equal(bookingDays(state(), form("")), null, `${lang} no evidence at all`)
+  }
+})

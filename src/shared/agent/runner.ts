@@ -1486,7 +1486,18 @@ export function bookingDays(state: AgentState, map: PageMap): { date: string; da
   // (Decision 45, round 151: never for a request that names its day — round 150's W took the 9th, the day the model picked,
   // for a request that named the 8th.)
   if (!namedDay(state) && state.picked?.date && pageShowsDay(state, map, state.picked.date)) return { date: state.picked.date }
+  // (Decision 45 amended, round 151's gate: a booking form whose own line names the day — «Table for 2 · Fri 4 Dec 2026 ·
+  // 19:00» — with no date control on the page holds it, when it names no other day. Refused only on evidence against.)
+  if (!b.dateEnd && textHoldsDay(map, b.date)) return { date: b.date }
   return null
+}
+
+/** Decision 45 amended: a page with no date control whose own text — its form, summary or heading, as the outline gives
+ *  them — names the day and no other day. */
+export function textHoldsDay(map: PageMap, iso: string): boolean {
+  if (dateControlShown(map)) return false
+  const days = new Set(daysInText(`${map.title}\n${map.text}\n${map.outline ?? ""}`, iso))
+  return days.has(iso) && days.size === 1
 }
 
 // A question about an account or a sign-in, in the 15 languages.
