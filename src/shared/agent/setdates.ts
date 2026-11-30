@@ -64,6 +64,8 @@ export interface DatesResult {
 const APPLY = /^\s*(apply|done|ok|select dates|confirm dates|save dates|применить|готово|выбрать|застосувати|готово|anwenden|übernehmen|fertig|appliquer|terminé|valider les dates|aplicar|listo|hecho|applica|fatto|conferma date|concluir|pronto|uygula|tamam|適用|完了|決定|적용|완료|확인|应用|完成|确定|套用|確定|تطبيق|تم|áp dụng|xong|chọn)\s*$/iu
 // A picker's «next month» (its words, or what the page's code calls a wordless arrow).
 const NEXT = /(next month|next|›|»|→|>|следующ|далее|наступн|nächst|weiter|suivant|siguiente|successiv|próximo|seguinte|sonraki|次の月|次へ|다음|下个月|下一|下月|التالي|tiếp|chevron-?right|arrow-?right)/iu
+// A picker's month arrow by its words: a month word with «next», or an arrow sign (15 languages).
+const NEXT_MONTH = /(next month|nächste[rn]? monat|mois suivant|mes siguiente|mese successivo|próximo mês|sonraki ay|следующий месяц|наступний місяць|tháng sau|tháng tiếp|الشهر التالي|^\s*[›»→>]\s*$)|翌月|次の月|다음 달|下个月|下一个月|下月|下個月/iu
 // A control that opens the dates: its words name the dates or the check-in. (Round 150, decision 38 from the replay: whole
 // words — «Datenschutz», «Standortdaten» held «date»; a German compound ending in «datum» and the Turkish and Slavic
 // endings stay; the scripts written without spaces keep the word as it is.)
@@ -275,7 +277,10 @@ async function setOne(io: DatesIO, day: string, end: string | undefined, budget:
     const want = Number(day.slice(5, 7)) - 1
     // (Decision 38 (d): once the picker is opened, only its own arrow — come with it, or in its dialog.)
     const ownNow = (i: MapItem) => !budget.opened || i.where === "dialog" || (!!budget.before && !budget.before.has(i.id))
-    const next = map.items.find((i) => (i.role === "button" || i.role === "link" || i.role === "other") && !greyed(i) && !tried.has(i.id) && i.label.length <= 30 && (NEXT.test(i.label) || (!i.label && NEXT.test(i.hint ?? ""))) && ownNow(i))
+    // (Round 151's replay gate: «다음: 마지막 단계» — a booking flow's «Next: last step» — matched «next» as the month arrow.
+    // A month word or an arrow anywhere; a bare «next» word only inside the picker, at most two words.)
+    const nextOk = (i: MapItem) => NEXT_MONTH.test(i.label) || (!i.label && NEXT.test(i.hint ?? "")) || (NEXT.test(i.label) && i.label.trim().split(/\s+/).length <= 2 && !/[:：]/.test(i.label) && (i.where === "dialog" || !!budget.opened))
+    const next = map.items.find((i) => (i.role === "button" || i.role === "link" || i.role === "other") && !greyed(i) && !tried.has(i.id) && i.label.length <= 30 && nextOk(i) && ownNow(i))
     if (shown >= 0 && next && (shown < want || (shown === 11 && want === 0))) {
       tried.add(next.id)
       budget.presses++
