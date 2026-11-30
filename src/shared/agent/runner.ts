@@ -2824,6 +2824,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
         state.status = "self"
         state.pending = { call: { tool: "click", id: wall.id, why: "" }, verdict: { cls: "self", reason: "auth" }, target: `button "${wall.label.slice(0, 80)}"` }
         state.summary = `${dayWords(state.picked.date ?? state.plan.booking.date)}${state.picked.time ? ` ${state.picked.time}` : ""}: the slot is chosen; the page now asks to sign in or create an account — that is the person's own step`
+        rule(state, "account_wall")
         state.log.push({ call: { tool: "ask_user", question: call.question ?? "" }, result: `held for the person: the page is an account wall (${wall.label.slice(0, 40)}) — signing in or creating the account is their own step; the slot is chosen` })
         break
       }
