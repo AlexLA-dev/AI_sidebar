@@ -276,33 +276,43 @@ function ownHref(item: MapItem): boolean {
 }
 
 // Decision 44 (round 150; round 149: a cookie layer's «Enviar Preferencias» and a TCF layer's «Auswahl bestätigen» were
-// carded as the booking's press). «Save / confirm my choices» in the 15 languages.
-const COOKIE_SAVE = /save|confirm|submit|send|apply|enviar|guardar|confirmar|aplicar|speichern|best[äa]tigen|übernehmen|enregistrer|valider|confirmer|appliquer|salva|conferma|invia|applica|salvar|aplicar|kaydet|onayla|uygula|сохран|подтверд|примен|збереж|підтверд|保存|確認|确认|確定|确定|저장|확인|적용|lưu|xác nhận|áp dụng|حفظ|تأكيد|تطبيق|preferenc|einstellungen|auswahl|choices|selection|sélection|selección|selezione|seleção|tercih|выбор|вибір|選択|선택|选择|選擇|lựa chọn|اختيار/i
+// carded as the booking's press). «Save / confirm / apply» — the verbs only, in the 15 languages: a layer's settings or
+// preferences noun alone («Einstellungen», «Preferences») opens them and is no save (b2).
+const COOKIE_SAVE = /(?<!\p{L})(save|confirm|submit|send|apply|enviar|guardar|confirmar|aplicar|speichern|best[äa]tigen|übernehmen|enregistrer|valider|confirmer|appliquer|salva|conferma|invia|applica|salvar|kaydet|onayla|uygula|сохран\p{L}*|подтверд\p{L}*|примен\p{L}*|збереж\p{L}*|підтверд\p{L}*|застосу\p{L}*|lưu|xác nhận|áp dụng|ا?حفظ|تأكيد|أكّ?د|ا?عتمد|تطبيق|طبّ?ق)(?!\p{L})|保存|確認|确认|確定|确定|저장|확인|적용/iu
+// (b2) A layer's own settings, details, manage, more information or back control, in the 15 languages: it moves inside the
+// layer and gives no consent.
+const COOKIE_NAV = /(?<!\p{L})(settings|cookie settings|preferences|manage|customi[sz]e|options|details|more (info|information|options)|learn more|show (details|purposes|vendors|partners)|edit|back|einstellungen|anpassen|verwalten|bearbeiten|optionen|mehr (erfahren|informationen|optionen)|zurück|paramètres|personnaliser|gérer|détails|options|en savoir plus|plus d'options|retour|configuración|configurar|personalizar|gestionar|administrar|detalles|opciones|más (información|opciones)|volver|impostazioni|personalizza|gestisci|dettagli|opzioni|maggiori informazioni|altre opzioni|indietro|configurações|definições|gerenciar|gerir|detalhes|opções|saiba mais|mais opções|voltar|ayarlar|özelleştir|yönet|ayrıntılar|seçenekler|daha fazla bilgi|geri|настройки|настроить|параметры|управлять|подробнее|детали|назад|налаштування|налаштувати|параметри|керувати|докладніше|деталі|cài đặt|tùy chỉnh|quản lý|chi tiết|tùy chọn|tìm hiểu thêm|quay lại|الإعدادات|تخصيص|إدارة|التفاصيل|الخيارات|مزيد من المعلومات|رجوع)(?!\p{L})|設定|カスタマイズ|管理|詳細|戻る|オプション|설정|사용자 지정|관리|자세히|세부 정보|뒤로|设置|自定义|详情|详细信息|返回|选项|自訂|詳細資訊|選項/iu
 const LAYER_TOGGLES = new Set(["checkbox", "switch", "radio"])
 /** A toggle of the layer that is on: ticked, switched or pressed (a «Yes» of a yes/no pair). */
 function toggleOn(i: MapItem): boolean {
   const st = i.state ?? []
   return st.includes("checked") || st.includes("pressed") || st.includes("selected")
 }
-/** Every optional toggle of the consent layer shows off (one the page greys — the required cookies — isn't optional). */
-export function consentAllOff(map: PageMap): boolean {
-  return map.items.filter((i) => i.layer === "consent" && !(i.state ?? []).includes("disabled")).every((i) => {
-    if (LAYER_TOGGLES.has(i.role)) return !toggleOn(i)
-    // A pressed «accept / yes» of a yes/no pair is a toggle on.
-    if (i.role === "button" && (i.state ?? []).includes("pressed")) return wordKind(i.label)?.kind !== "consent" && !/^(yes|sí|si|oui|ja|да|так|sim|evet|はい|네|是|có|نعم|on)$/i.test(i.label.trim())
-    return true
-  })
+const YES = /^(yes|sí|si|oui|ja|да|так|sim|evet|はい|네|是|có|نعم|on)$/i
+/** The consent layer's optional toggles shown: its switches, boxes and radios (one the page greys — the required cookies —
+ *  isn't optional), and a pressed button of a yes/no pair. */
+function layerToggles(map: PageMap): MapItem[] {
+  return map.items.filter((i) => i.layer === "consent" && !(i.state ?? []).includes("disabled") && (LAYER_TOGGLES.has(i.role) || (i.role === "button" && (i.state ?? []).includes("pressed"))))
 }
-/** Decision 44 (a, b): the class of a control inside a cookie or consent layer — consent, whatever its word says. A refusal
- *  («reject», «only necessary») and switching a toggle off are free (the device does them itself); an accept and switching
- *  one on are the person's; «save / confirm my choices» is free only when every optional toggle shows off, else the
- *  person's cookie choice; anything else in the layer (its settings, details, a policy link, back) moves inside it. */
+/** Decision 44 (b), tightened (b2): the layer shows at least one optional toggle, and every one shown is off. A layer with
+ *  no toggle shown — its choices hidden, on by the site's default — is never «all off». */
+export function consentAllOff(map: PageMap): boolean {
+  const toggles = layerToggles(map)
+  if (!toggles.length) return false
+  return toggles.every((i) => (LAYER_TOGGLES.has(i.role) ? !toggleOn(i) : wordKind(i.label)?.kind !== "consent" && !YES.test(i.label.trim())))
+}
+/** Decision 44 (a, b, b2): the class of a control inside a cookie or consent layer — consent, whatever its word says. A
+ *  known refusal and switching a toggle off are free (the device does them itself); an accept and switching one on are the
+ *  person's; «save / confirm my choices» is free only when the layer shows a toggle and every one is off, else the person's
+ *  cookie choice; a settings, details, manage or back control and a link move inside the layer; any other button — an
+ *  accept the lexicon doesn't know («Got it», «Alle zulassen», «OK») — is the person's cookie choice. */
 function consentClass(map: PageMap, item: MapItem, hit: ReturnType<typeof wordKind>): StepVerdict {
   if (LAYER_TOGGLES.has(item.role)) return toggleOn(item) ? verdict("free", "cookies_off") : verdict("self", "cookies_on")
   if (hit?.kind === "reject") return verdict("free", "cookies_reject")
   if (hit?.kind === "consent") return verdict("self", "cookies_accept")
   if (item.type === "submit" || COOKIE_SAVE.test(item.label)) return consentAllOff(map) ? verdict("free", "cookies_save") : verdict("self", "cookies_choice")
-  return verdict("free", "cookies_nav")
+  if (item.role === "link" || COOKIE_NAV.test(item.label)) return verdict("free", "cookies_nav")
+  return verdict("self", "cookies_choice")
 }
 
 function pressClass(map: PageMap, item: MapItem, host: string, booking = false): StepVerdict {
