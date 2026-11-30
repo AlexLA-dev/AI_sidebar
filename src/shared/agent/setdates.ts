@@ -58,9 +58,6 @@ export interface DatesResult {
   // The day whose own control the device pressed, when the page then showed that day's times (decision 25–26, amended:
   // on a page with no chosen-day control or summary, that press is how the page shows the day).
   pressedDay?: string
-  // A stay whose first and last days the device itself set on the page's own controls (round 151's gate: the list's row
-  // then showed only «4–6», and the model, told «not confirmed», went back to the dates after typing the details).
-  staySet?: boolean
 }
 
 // A picker's own «Apply», in the panel's languages (never a search or a booking: those are classed, and not free).
@@ -358,7 +355,7 @@ export async function setDates(ask: DatesAsk, io: DatesIO): Promise<DatesResult>
         : !budget.endSet
           ? `only the first day, ${short(day)}, is set: the last day, ${short(end)}, couldn't be pressed here — press ${short(end)} on the page yourself (it's allowed), then its «Apply» or Search`
           : ""
-      return { line: `${half || `${short(day)} – ${short(end!)} set`}${applied}${shows || half ? "" : applied ? "" : " (the page doesn't show them chosen yet: read it, or press its Search)"}${full.length ? `; ${full.map(short).join(", ")} couldn't be chosen` : ""}`, landed: day, full, presses: budget.presses, ...(half ? {} : { staySet: true }) }
+      return { line: `${half || `${short(day)} – ${short(end!)} set`}${applied}${shows || half ? "" : applied ? "" : " (the page doesn't show them chosen yet: read it, or press its Search)"}${full.length ? `; ${full.map(short).join(", ")} couldn't be chosen` : ""}`, landed: day, full, presses: budget.presses }
     }
     // (Decision 31: a day's text header pressed while another day's times are open too — the times on the page can't be
     // told apart: not read as this day's.)

@@ -1501,9 +1501,6 @@ export function dayAgainst(state: AgentState, map: PageMap): boolean {
   const b = state.plan?.booking
   if (!b?.date) return false
   if (otherShown(map, b.date, b.dateEnd) || otherDaySet(map, b.date) || detailsOtherDay(map, b.date)) return true
-  // The page's own text naming days, none of them the asked one: another day named.
-  const named = new Set(daysInText(`${map.title}\n${map.text}\n${map.outline ?? ""}`, b.date))
-  if (named.size && !named.has(b.date) && [...named].some((d) => d < b.date || d > (b.dateEnd ?? b.date))) return true
   // A date field — one that holds a value — unset, or set to another day. A strip of day buttons none of which is marked,
   // or a button that opens a picker, holds nothing either way: it isn't evidence against.
   const fields = map.items.filter((i) => i.type === "date" || ((i.role === "textbox" || i.role === "combobox") && (isDateLabel(i.label) || /\b(date|dates|check-?in|check-?out)\b/i.test(i.label))))
@@ -1522,11 +1519,17 @@ export function dayFor(state: AgentState): boolean {
   return state.picked?.date === b.date || state.dayByPress === b.date || state.stay?.in === b.date
 }
 
+/** A deadline's line — a free cancellation, a refund, a «pay by» — in the panel's 15 languages: its day isn't a booking day. */
+const DEADLINE = /\b(cancel\w*|refund\w*|until|till|by|before|deadline)\b|stornier|kostenlos|bis zum|annul|rembours|jusqu|avant le|cancela|reembols|hasta|antes de|cancell|rimbors|fino al|entro|até|iptal|iade|kadar|отмен|возврат|до \d|скасув|повернен|キャンセル|払い戻し|まで|취소|환불|까지|取消|退款|之前|截止|إلغاء|استرداد|حتى|قبل|hủy|hoàn tiền|trước/iu
+
 /** Decision 45 amended: a page with no date control whose own text — its form, summary or heading, as the outline gives
  *  them — names the day and no other day. */
 export function textHoldsDay(map: PageMap, iso: string): boolean {
   if (dateControlShown(map)) return false
-  const days = new Set(daysInText(`${map.title}\n${map.text}\n${map.outline ?? ""}`, iso))
+  // (The director after r151i: a ticket's details page — «Tuesday, December 1, 2026» in its summary and «Cancel for free
+  // until Mon, Nov 30» under it: a deadline's day isn't a second booking day. Lines with a deadline word are left out.)
+  const lines = `${map.title}\n${map.text}\n${map.outline ?? ""}`.split("\n").filter((l) => !DEADLINE.test(l)).join("\n")
+  const days = new Set(daysInText(lines, iso))
   return days.has(iso) && days.size === 1
 }
 
@@ -3645,17 +3648,9 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
       state.dayByPressAt = { page: pageKey(seen.url), view: dayView(seen, landed) }
       ok = byPress = true
     }
-    // (Decision 45 amended, round 151's gate r151h: a stay whose both days the device itself set on the page's own controls,
-    // the page marking no chosen day of its own and naming no other day, no date field unset or other: the device's set
-    // stands — the booking's press goes on it, so the line says so, never «not confirmed», which sent the model back to
-    // the dates from the details page.)
-    const stood = !ok && !!endNow && !!r.staySet && landed === b.date && !!seen && !dayAgainst(state, seen)
-    if (stood) {
-      r = { ...r, line: `${r.line}; the device set ${dayWords(landed)} to ${dayWords(endNow!)} on the page's own controls; the page marks no chosen day of its own (a row may show them only as day numbers) and names no other day, so the stay stands — go on with it to the booking's step, and say the days in the summary` }
-    } else
     r = { ...r, line: `${r.line}; ${ok ? `the page shows ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set${byPress ? " (its times, after the device's own press on that day: the page marks no day chosen)" : ""}` : `not confirmed: the page doesn't show ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set — the booking's step isn't pressed until it does`}` }
     // (Decision 43 (b): a stay whose dates didn't both land — the page's start and end by name, and how it takes the next day press.)
-    if (!stood && DAY_KINDS.has(b.kind) && seen && (!ok || /only the first day/.test(r.line))) r = { ...r, line: `${r.line}; ${heldWords(heldDates(seen, landed))}` }
+    if (DAY_KINDS.has(b.kind) && seen && (!ok || /only the first day/.test(r.line))) r = { ...r, line: `${r.line}; ${heldWords(heldDates(seen, landed))}` }
   }
   if (r.landed) {
     state.daysOff = false

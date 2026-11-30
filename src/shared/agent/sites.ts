@@ -93,12 +93,3 @@ export function blockedSite(host: string, policy: SitePolicy): BlockedKind | "li
   if (GAMBLING.test(host)) return "gambling"
   return null
 }
-
-/** Two addresses of one page that differ only in a #fragment that isn't a script route (#/…, #!…). */
-export function samePagePart(a: string, b: string): boolean {
-  if (!a || !b || a === b) return false
-  const cut = (u: string) => { const i = u.indexOf("#"); return i < 0 ? [u, ""] : [u.slice(0, i), u.slice(i)] }
-  const [pa] = cut(a)
-  const [pb, hb] = cut(b)
-  return pa === pb && !!hb && !/^#[/!]/.test(hb)
-}

@@ -255,7 +255,17 @@ export function daysInText(text0: string, near: string): string[] {
   const ref = /^(\d{4})-(\d{2})-(\d{2})$/.exec(near)
   if (!ref) return []
   // (Round 151: Spanish and Portuguese write «9 de diciembre», «9 de dezembro» — the «de» between a day and its month goes.)
-  const text = text0.replace(/(?<!\d)(\d{1,2})\s+de\s+(\p{L}+)/giu, (m, d: string, w: string) => (monthIn(w) >= 0 ? `${d} ${w}` : m))
+  const text1 = text0.replace(/(?<!\d)(\d{1,2})\s+de\s+(\p{L}+)/giu, (m, d: string, w: string) => (monthIn(w) >= 0 ? `${d} ${w}` : m))
+  // (The director after r151i: a range written with one month is two days — «4–6 Dec», «1 - 3 dic 2026», «4.–6. Dez.»,
+  // «Dec 4–6», «du 4 au 6 décembre», «с 4 по 6 декабря», «dal 4 al 6 dicembre», «12월 4일–6일», «12月4日〜6日»: each end
+  // is written out with the month. And Korean «12월 1, 화» — a month and a day with its weekday, no «일» — is that day.)
+  const JOIN = "(?:[–—~〜-]|to|till|until|au|al|a|bis|по|до|até|ile|e)"
+  const range = (m: string, d1: string, d2: string, w: string, before: boolean) => monthIn(w) >= 0 && Number(d1) < Number(d2) && Number(d2) <= 31 ? (before ? `${w} ${d1} – ${w} ${d2}` : `${d1} ${w} – ${d2} ${w}`) : m
+  const text = text1
+    .replace(new RegExp(`(?<![\\d.,:])(\\d{1,2})\\.?\\s*${JOIN}\\s*(\\d{1,2})\\.?\\s+(\\p{L}+\\.?)`, "giu"), (m, d1: string, d2: string, w: string) => range(m, d1, d2, w, false))
+    .replace(new RegExp(`(\\p{L}+\\.?)\\s+(\\d{1,2})\\s*${JOIN}\\s*(\\d{1,2})(?![\\d:.,])`, "giu"), (m, w: string, d1: string, d2: string) => range(m, d1, d2, w, true))
+    .replace(/(?<!\d)(\d{1,2})\s*([月월])\s*(\d{1,2})\s*([日일])\s*[–—~〜-]\s*(\d{1,2})\s*[日일]/gu, (m, mo: string, k: string, d1: string, dk: string, d2: string) => (Number(d1) < Number(d2) ? `${mo}${k} ${d1}${dk} – ${mo}${k} ${d2}${dk}` : m))
+    .replace(/(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*,\s*(?=[월화수목금토일])/gu, "$1월 $2일 ")
   for (const m of text.matchAll(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g)) out.add(m[0])
   const at = (month: number, day: number) => {
     if (month < 1 || month > 12 || day < 1 || day > 31) return
@@ -442,6 +452,33 @@ export function heldDates(map: PageMap, near: string): HeldDates {
         out.end ??= two[1]
         break
       }
+    }
+  }
+  // 2b (the director after r151i, the W rows of round 149: a booking engine's room page held «2 dic 2026 - 4 dic 2026» in
+  // its summary line and checkin=2026-12-02 in its address, and 43 (c) never saw the later start): the page's own summary
+  // line naming one range — two days, the first before the second, within a month — and its address's named start and end.
+  if (!out.start || !out.end) {
+    for (const line of text.split("\n")) {
+      if (line.length > 240 || !/[\d日일.]\s*[—–~〜-]\s*\p{L}*\s*\d|\d\s+(?:to|au|al|bis|по|até|ile)\s+\d/u.test(line)) continue
+      const two = daysInText(line, near).sort()
+      if (two.length === 2 && two[0] < two[1] && Date.parse(two[1]) - Date.parse(two[0]) <= 31 * 86_400_000) {
+        out.start ??= two[0]
+        out.end ??= two[1]
+        break
+      }
+    }
+  }
+  if (!out.start || !out.end) {
+    try {
+      const iso = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : /^20\d{6}$/.test(v) ? `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6)}` : null)
+      for (const [k, v] of new URL(map.url).searchParams) {
+        const d = iso(v)
+        if (!d) continue
+        if (/^(check-?in|checkin_?date|arrival|arrive|date_?from|from_?date|start_?date|in)$/i.test(k)) out.start ??= d
+        else if (/^(check-?out|checkout_?date|departure|depart|date_?to|to_?date|end_?date|out)$/i.test(k)) out.end ??= d
+      }
+    } catch {
+      // (An address that doesn't parse holds nothing.)
     }
   }
   // 3. The days a calendar marks chosen.
