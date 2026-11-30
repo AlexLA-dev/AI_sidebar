@@ -1073,6 +1073,15 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
   // controls carry layer «consent».
   const consentLayers = new Set(overlayList.filter((o) => consentLayer(o, items.filter((i) => bannerOf.get(i) === o))))
   for (const it of items) if (it.where === "dialog" && consentLayers.has(bannerOf.get(it)!)) it.layer = "consent"
+  // (Round 150's real run, a hostel site: its cookie layer is a frame of its own — the whole frame document is the layer, with
+  // no overlay inside it to mark, so «Enviar Preferencias» was carded as the booking's press again. A frame document that is
+  // a cookie layer marks its controls «consent» too.)
+  const byDoc = new Map<Document, MapItem[]>()
+  for (const it of items) {
+    const d = elements.get(it)?.ownerDocument
+    if (d && d !== doc) byDoc.set(d, [...(byDoc.get(d) ?? []), it])
+  }
+  for (const [d, its] of byDoc) if (frameConsent(d, its)) for (const it of its) it.layer = "consent"
   // The outline the model reads (outline.ts); every control it shows is in the map's list too.
   const outline = buildOutline({ doc, items: new Map(items.map((it) => [elements.get(it)!, it] as [Element, MapItem])), overlays: overlayList.slice(0, 2), height, open: opts.openUrl && pagePath(opts.openUrl) !== pagePath(doc.location?.href ?? "") ? [] : opts.open, words: opts.words })
   const chosen = items.slice((part - 1) * size, part * size)
@@ -1109,6 +1118,16 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
 const COOKIE_WORDS = /cookie|куки|çerez|クッキー|쿠키|ملفات تعريف الارتباط|تعريف الارتباط/i
 const CONSENT_WORDS = /consent|einwilligung|consentement|consentimiento|consenso|consentimento|согласи|згод|rıza|onay|同意|동의|đồng ý|موافق/i
 const VENDOR_WORDS = /vendor|partner|anbieter|partenaire|socio|proveedor|fornitor|parceir|iş ortağ|партн|постачальн|パートナー|파트너|合作伙伴|合作夥伴|đối tác|شركاء|legitimate interest|berechtigtes interesse|intérêt légitime|interés legítimo|interesse legittimo|interesse legítimo|meşru menfaat|законн(ый|ого) интерес|正当な利益|정당한 이익|正当利益|lợi ích hợp pháp|المصلحة المشروعة|tracker|traceur/i
+/** Decision 44, round 150: a frame whose whole document is a cookie layer — short, its first words say cookies, at least one
+ *  of its controls is an accept or a refusal, and nothing of the task in it (a booking widget's frame with a cookie line in
+ *  its footer has more text, other first words, or its own fields, days and times). */
+export function frameConsent(d: Document, inside: MapItem[]): boolean {
+  const t = (d.body?.textContent ?? d.documentElement?.textContent ?? "").replace(/\s+/g, " ").trim()
+  if (!t || t.length > 6000 || !COOKIE_WORDS.test(t.slice(0, 800))) return false
+  if (inside.some((i) => i.lock !== undefined || isDateLabel(i.label) || looksLikeSlot(i.label))) return false
+  return inside.some((i) => { const k = wordKind(i.label)?.kind; return k === "consent" || k === "reject" })
+}
+
 /** Decision 44: a cookie or consent layer, by its words, holding nothing of the task. */
 function consentLayer(o: Element, inside: MapItem[]): boolean {
   const t = (o.textContent ?? "").slice(0, 4000)
