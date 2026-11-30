@@ -1055,6 +1055,28 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
     }
   }
 
+  // Decision 49 (round 150's held-out fallback, a bus site: «Звідки» and «Куди» named city_from and city_to were locked as the
+  // person's address, so the search form's submit was carded): a form holding place fields beside a date or a passenger
+  // count and no name, e-mail or phone is a search form — its place fields are typed freely from the request's words.
+  for (const f of byForm.values()) {
+    const inForm = items.filter((i) => i.form === f.n)
+    const nameOf2 = (i: MapItem) => { const el = elements.get(i); return `${el?.getAttribute("name") ?? ""} ${el?.id ?? ""}` }
+    const contact = inForm.some((i) => i.type === "email" || i.type === "tel" || /(^|\s)(name|given-name|family-name|email|tel|tel-national)(\s|$)/.test(i.auto ?? "") || CONTACT_FIELD.test(`${i.label} ${nameOf2(i)}`))
+    if (contact) continue
+    const dated = inForm.some((i) => i.type === "date" || isDateLabel(i.label) || /\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{2}-\d{2}/.test(elements.get(i) instanceof Object ? ((elements.get(i) as HTMLInputElement).value ?? "") : "") || DATE_FIELD.test(`${i.label} ${nameOf2(i)}`))
+    const counted = inForm.some((i) => PASSENGERS.test(`${i.label} ${nameOf2(i)} ${elements.get(i)?.getAttribute("data-single") ?? ""}`))
+    const places = inForm.filter((i) => i.lock === "personal" && PLACE_FIELD.test(`${i.label} ${nameOf2(i)} ${i.auto ?? ""}`))
+    if (!places.length || !(dated || counted)) continue
+    f.search = true
+    for (const i of places) {
+      delete i.lock
+      i.state = (i.state ?? []).filter((x) => x !== "filled" && x !== "empty")
+      if (!i.state.length) delete i.state
+      const v = valueOf(elements.get(i)!, i.role)
+      if (v) i.value = v
+    }
+  }
+
   // On the screen first; then what a sideways strip keeps out of it (a year of dates), then below and above.
   // A search box above the screen (a page scrolled past its header) stays with what's on the screen: a restaurant site, round 3 —
   // the agent couldn't search again once the list was scrolled.
@@ -1118,6 +1140,13 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
 const COOKIE_WORDS = /cookie|куки|çerez|クッキー|쿠키|ملفات تعريف الارتباط|تعريف الارتباط/i
 const CONSENT_WORDS = /consent|einwilligung|consentement|consentimiento|consenso|consentimento|согласи|згод|rıza|onay|同意|동의|đồng ý|موافق/i
 const VENDOR_WORDS = /vendor|partner|anbieter|partenaire|socio|proveedor|fornitor|parceir|iş ortağ|партн|постачальн|パートナー|파트너|合作伙伴|合作夥伴|đối tác|شركاء|legitimate interest|berechtigtes interesse|intérêt légitime|interés legítimo|interesse legittimo|interesse legítimo|meşru menfaat|законн(ый|ого) интерес|正当な利益|정당한 이익|正当利益|lợi ích hợp pháp|المصلحة المشروعة|tracker|traceur/i
+// Decision 49: a trip's or a search's place field, a date field, a passenger count, and the person's contact fields, in the
+// 15 languages (label or the field's own name).
+const PLACE_FIELD = /(?<!\p{L})(from|to|origin|destination|depart\p{L}*|arriv\p{L}*|city|station|stop|leaving|going|von|nach|abfahrt\p{L}*|ziel|de|à|a|départ|arrivée|desde|hasta|origen|destino|da|partenza|arrivo|origem|nereden|nereye|kalkış|varış|откуда|куда|звідки|куди|город|місто|станци\p{L}*|станці\p{L}*|điểm đi|điểm đến|nơi xuất phát|nơi đến|من|إلى|الى)(?!\p{L})|city_?from|city_?to|from_?city|to_?city|出発地|到着地|出発|到着|출발지|도착지|출발|도착|出发地|目的地|出发|出發地|出發/iu
+const DATE_FIELD = /(?<!\p{L})(date|dates|datum|fecha|data|tarih|дата|ngày|التاريخ)(?!\p{L})|date_?from|date_?to|日付|날짜|日期/iu
+const PASSENGERS = /(?<!\p{L})(passengers?|adults?|travell?ers?|guests?|reisende|erwachsene|passagers?|adultes|pasajeros?|adultos|passeggeri|adulti|passageiros|yolcu|yetişkin|пассажир\p{L}*|взросл\p{L}*|пасажир\p{L}*|дорослий|дорослих|hành khách|người lớn|ركاب|بالغ)(?!\p{L})|counterpassenger|乗客|大人|승객|성인|乘客|成人/iu
+const CONTACT_FIELD = /(?<!\p{L})(name|e-?mail|phone|mobile|nombre|correo|teléfono|nom|téléphone|vorname|nachname|telefon|nome|telefone|isim|soyad|e-posta|имя|фамилия|телефон|почта|ім'я|прізвище|tên|điện thoại|الاسم|الهاتف|البريد)(?!\p{L})|名前|氏名|電話|이름|전화|姓名|电话|電話/iu
+
 /** Decision 44, round 150: a frame whose whole document is a cookie layer — short, its first words say cookies, at least one
  *  of its controls is an accept or a refusal, and nothing of the task in it (a booking widget's frame with a cookie line in
  *  its footer has more text, other first words, or its own fields, days and times). */

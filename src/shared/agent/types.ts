@@ -55,6 +55,9 @@ export interface PageForm {
   // Decision 39 amended (round 150): every secret field in it is a password — no card, no one-time code. Only such a form
   // can be a booking's details form with an account password in it.
   passwordOnly?: boolean
+  // Decision 49 (round 151): a trip's or a stay's search form — place fields (from, to, city, station) beside a date or a
+  // passenger count, no name, e-mail or phone: its place fields aren't the person's, its submit is a search.
+  search?: boolean
   // It has fields a person fills in (not only a search box).
   fillable?: boolean
 }

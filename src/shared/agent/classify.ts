@@ -410,6 +410,8 @@ function pressClass(map: PageMap, item: MapItem, host: string, booking = false):
     if (pickerApply(map, item)) return verdict("free", "picker_apply")
     if (bookedSlot(map, item)) return verdict("free", "slot")
   }
+  // (Decision 49: a search form's own search or weak press — no booking or payment word — runs a search.)
+  if (form?.search && hit && (hit.kind === "weak" || hit.kind === "submit" || hit.kind === "nav") && !BOOKING_WORD.test(item.label)) return verdict("free", "search")
   if (hit) {
     if (hit.kind === "send") return isMessage(map, item, host) ? verdict("self", "send") : verdict("confirm", "submit")
     if (hit.kind === "consent" && isConsentDialog(map, item)) return verdict("self", "cookies_accept")
@@ -426,6 +428,8 @@ function pressClass(map: PageMap, item: MapItem, host: string, booking = false):
   }
   // No word we know: by what the control is.
   const submits = item.type === "submit" || item.type === "image" || (item.role === "button" && form !== undefined && item.type !== "button" && item.type !== "reset")
+  // (Decision 49: a search form's own press — no booking or payment word — runs a search.)
+  if (form?.search && (submits || item.role === "button") && !BOOKING_WORD.test(item.label)) return verdict("free", "search")
   if (submits && form) {
     if (authForm) return verdict("self", "auth")
     if (form.otherSite) return verdict("confirm", "other_site")

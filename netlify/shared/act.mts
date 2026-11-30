@@ -78,7 +78,7 @@ export function sanitizeMap(raw: unknown): PageMap | null {
     if (!f || typeof f !== "object") return []
     const x = f as Record<string, unknown>
     if (typeof x.n !== "number") return []
-    return [{ n: Math.floor(x.n), ...(typeof x.otherSite === "string" ? { otherSite: x.otherSite.slice(0, 120) } : {}), ...(x.secret === true ? { secret: true } : {}), ...(x.passwordOnly === true ? { passwordOnly: true } : {}), ...(x.fillable === true ? { fillable: true } : {}) }]
+    return [{ n: Math.floor(x.n), ...(typeof x.otherSite === "string" ? { otherSite: x.otherSite.slice(0, 120) } : {}), ...(x.secret === true ? { secret: true } : {}), ...(x.passwordOnly === true ? { passwordOnly: true } : {}), ...(x.search === true ? { search: true } : {}), ...(x.fillable === true ? { fillable: true } : {}) }]
   })
   const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : d)
   return {
