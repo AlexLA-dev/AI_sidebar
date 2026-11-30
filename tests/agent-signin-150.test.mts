@@ -30,7 +30,7 @@ function detailsForm(lang: Lang, pass: "hidden" | "optional" | "required", url =
     ...(pass === "hidden" ? [] : [{ id: "p", role: "textbox", type: "password", label: w.pass, form: 0, lock: "secret", state: pass === "required" ? ["empty", "required"] : ["empty"] }]),
     { id: "b", role: "button", type: "submit", label: w.book, form: 0 }
   ]
-  return { url, title: w.book, lang, more: 0, part: 1, parts: 1, text: "", forms: [{ n: 0, fillable: true, secret: true }], items: items as MapItem[] } as unknown as PageMap
+  return { url, title: w.book, lang, more: 0, part: 1, parts: 1, text: "", forms: [{ n: 0, fillable: true, secret: true, passwordOnly: true }], items: items as MapItem[] } as unknown as PageMap
 }
 
 test("39 amended: a guest booking form with an optional password — the details are filled, the password never (four scripts)", () => {
@@ -65,7 +65,7 @@ test("39 amended: a registration form whose password is required — the details
 test("39 amended: an identifier and a password stay a sign-in — nothing typed (four scripts)", () => {
   for (const lang of Object.keys(W) as Lang[]) {
     const w = W[lang]
-    const map = { url: "https://table.example/member", title: w.book, lang, more: 0, part: 1, parts: 1, text: "", forms: [{ n: 0, fillable: true, secret: true }],
+    const map = { url: "https://table.example/member", title: w.book, lang, more: 0, part: 1, parts: 1, text: "", forms: [{ n: 0, fillable: true, secret: true, passwordOnly: true }],
       items: [{ id: "e", role: "textbox", type: "email", label: w.email, form: 0, lock: "personal", auto: "email" }, { id: "p", role: "textbox", type: "password", label: w.pass, form: 0, lock: "secret" }, { id: "s", role: "button", type: "submit", label: w.signin, form: 0 }] as MapItem[] } as unknown as PageMap
     const v = classify({ tool: "fill", id: "e", key: "email" } as ToolCall, ctx(map))
     assert.deepEqual([v.cls, v.reason], ["self", "auth"], lang)

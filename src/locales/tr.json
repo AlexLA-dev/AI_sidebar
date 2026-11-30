@@ -1110,6 +1110,7 @@
   "agentSelfSend": "Kendiniz gönderin: okuyunca “{0}” düğmesine basın.",
   "agentSelfAuth": "Girişi kendiniz yapın (Safari parolanızı doldurabilir). Bekliyorum.",
   "agentSelfConsent": "Kabul ediyorsanız “{0}” kutusunu kendiniz işaretleyin.",
+  "agentSelfCookies": "Bu, sitenin çerez tercihi. Bu ayarları istiyorsanız “{0}” düğmesine kendiniz dokunun.",
   "agentSelfRate": "Yorum, puan ve oy vermek yalnızca size kalmış.",
   "agentSelfOther": "Bunu kendiniz yapın: “{0}”.",
   "agentSelfNewTab": "“{0}” öğesine kendiniz dokunun: sayfa bunu yeni sekmede açıyor ve bunu yalnızca sizin dokunuşunuz yapabilir. Oradan devam edeceğim.",

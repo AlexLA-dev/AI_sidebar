@@ -1110,6 +1110,7 @@
   "agentSelfSend": "请自己发送：读完后，点按“{0}”。",
   "agentSelfAuth": "请自己登录（Safari 可以帮你填写密码）。我等你。",
   "agentSelfConsent": "如果同意，请自己勾选“{0}”。",
+  "agentSelfCookies": "这是网站的 Cookie 选择。如果你想要这些设置，请自己点按“{0}”。",
   "agentSelfRate": "评价、评分和投票，要由你自己来。",
   "agentSelfOther": "这一步请你自己来：“{0}”。",
   "agentSelfNewTab": "请你自己点一下“{0}”：这个页面会在新标签页中打开，只有你亲手点才行。接着我会在那里继续。",

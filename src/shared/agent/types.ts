@@ -30,6 +30,9 @@ export interface MapItem {
   lock?: Lock
   // dialog: in something drawn over the page; below/above: outside the screen now.
   where?: "dialog" | "below" | "above"
+  // Decision 44 (round 150): inside a cookie or consent layer drawn over the page — its controls are consent, whatever
+  // their words («Enviar Preferencias», «Auswahl bestätigen»): never a submit, never the booking's press.
+  layer?: "consent"
   // Which form it belongs to (forms numbered on the page), when it's in one.
   form?: number
   // A link's address: a path on this site, or "other-site.com/path" for another site.
@@ -49,6 +52,9 @@ export interface PageForm {
   // The form sends to another site (its action's host), or holds a password or card field.
   otherSite?: string
   secret?: boolean
+  // Decision 39 amended (round 150): every secret field in it is a password — no card, no one-time code. Only such a form
+  // can be a booking's details form with an account password in it.
+  passwordOnly?: boolean
   // It has fields a person fills in (not only a search box).
   fillable?: boolean
 }

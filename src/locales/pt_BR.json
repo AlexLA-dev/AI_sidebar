@@ -1110,6 +1110,7 @@
   "agentSelfSend": "O envio fica com você: aperte “{0}” depois de ler.",
   "agentSelfAuth": "O login fica com você (o Safari pode preencher a senha). Eu espero.",
   "agentSelfConsent": "Se você concordar, marque “{0}” por conta própria.",
+  "agentSelfCookies": "É a escolha de cookies do site. Toque em “{0}” você mesmo se quiser essas configurações.",
   "agentSelfRate": "Avaliações, notas e votos são só seus.",
   "agentSelfOther": "Faça isto por conta própria: “{0}”.",
   "agentSelfNewTab": "Toque em “{0}” você mesmo: a página abre isso numa nova aba, e só o seu próprio toque consegue. Eu continuo por lá.",

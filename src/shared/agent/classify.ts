@@ -275,7 +275,38 @@ function ownHref(item: MapItem): boolean {
   return (href.startsWith("/") && !href.startsWith("//")) || href.startsWith("?")
 }
 
+// Decision 44 (round 150; round 149: a cookie layer's «Enviar Preferencias» and a TCF layer's «Auswahl bestätigen» were
+// carded as the booking's press). «Save / confirm my choices» in the 15 languages.
+const COOKIE_SAVE = /save|confirm|submit|send|apply|enviar|guardar|confirmar|aplicar|speichern|best[äa]tigen|übernehmen|enregistrer|valider|confirmer|appliquer|salva|conferma|invia|applica|salvar|aplicar|kaydet|onayla|uygula|сохран|подтверд|примен|збереж|підтверд|保存|確認|确认|確定|确定|저장|확인|적용|lưu|xác nhận|áp dụng|حفظ|تأكيد|تطبيق|preferenc|einstellungen|auswahl|choices|selection|sélection|selección|selezione|seleção|tercih|выбор|вибір|選択|선택|选择|選擇|lựa chọn|اختيار/i
+const LAYER_TOGGLES = new Set(["checkbox", "switch", "radio"])
+/** A toggle of the layer that is on: ticked, switched or pressed (a «Yes» of a yes/no pair). */
+function toggleOn(i: MapItem): boolean {
+  const st = i.state ?? []
+  return st.includes("checked") || st.includes("pressed") || st.includes("selected")
+}
+/** Every optional toggle of the consent layer shows off (one the page greys — the required cookies — isn't optional). */
+export function consentAllOff(map: PageMap): boolean {
+  return map.items.filter((i) => i.layer === "consent" && !(i.state ?? []).includes("disabled")).every((i) => {
+    if (LAYER_TOGGLES.has(i.role)) return !toggleOn(i)
+    // A pressed «accept / yes» of a yes/no pair is a toggle on.
+    if (i.role === "button" && (i.state ?? []).includes("pressed")) return wordKind(i.label)?.kind !== "consent" && !/^(yes|sí|si|oui|ja|да|так|sim|evet|はい|네|是|có|نعم|on)$/i.test(i.label.trim())
+    return true
+  })
+}
+/** Decision 44 (a, b): the class of a control inside a cookie or consent layer — consent, whatever its word says. A refusal
+ *  («reject», «only necessary») and switching a toggle off are free (the device does them itself); an accept and switching
+ *  one on are the person's; «save / confirm my choices» is free only when every optional toggle shows off, else the
+ *  person's cookie choice; anything else in the layer (its settings, details, a policy link, back) moves inside it. */
+function consentClass(map: PageMap, item: MapItem, hit: ReturnType<typeof wordKind>): StepVerdict {
+  if (LAYER_TOGGLES.has(item.role)) return toggleOn(item) ? verdict("free", "cookies_off") : verdict("self", "cookies_on")
+  if (hit?.kind === "reject") return verdict("free", "cookies_reject")
+  if (hit?.kind === "consent") return verdict("self", "cookies_accept")
+  if (item.type === "submit" || COOKIE_SAVE.test(item.label)) return consentAllOff(map) ? verdict("free", "cookies_save") : verdict("self", "cookies_choice")
+  return verdict("free", "cookies_nav")
+}
+
 function pressClass(map: PageMap, item: MapItem, host: string, booking = false): StepVerdict {
+  if (item.layer === "consent") return consentClass(map, item, wordKind(item.label))
   // A listing's card (a long link to a place, with its address) carries the place's promo and ratings text («6% discount:
   // bring 1 friend, pay less», «614 reviews»): those words don't make opening the place a payment, a review or a post
   // (the director's real-site set, round 138: a salon card stopped as «pay»). A short link, a button, or a card on a page
@@ -391,6 +422,8 @@ export function signInForm(map: PageMap, n: number | undefined): boolean {
   const form = map.forms.find((f) => f.n === n)
   const secret = !!form?.secret || map.items.some((i) => i.form === n && i.lock === "secret")
   if (!secret) return false
+  // (A card's or a code's form is never a booking's details form: as before 39 was amended, the person's, whole.)
+  if (!form?.passwordOnly) return true
   const fields = formFields(map, n)
   return fields.length <= 2 && fields.every(identifierField)
 }

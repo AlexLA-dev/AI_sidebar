@@ -1110,6 +1110,7 @@
   "agentSelfSend": "Bạn tự gửi nhé: nhấn “{0}” khi đã đọc xong.",
   "agentSelfAuth": "Bạn tự đăng nhập nhé (Safari có thể điền mật khẩu). Tôi sẽ chờ.",
   "agentSelfConsent": "Nếu đồng ý, bạn hãy tự đánh dấu “{0}”.",
+  "agentSelfCookies": "Đây là lựa chọn cookie của trang. Nếu bạn muốn các cài đặt này, hãy tự nhấn “{0}”.",
   "agentSelfRate": "Đánh giá, chấm điểm và bình chọn là việc của riêng bạn.",
   "agentSelfOther": "Bạn hãy tự làm việc này: “{0}”.",
   "agentSelfNewTab": "Bạn hãy tự chạm vào “{0}”: trang mở mục này trong tab mới, và chỉ thao tác của chính bạn mới làm được. Mình sẽ làm tiếp ở đó.",
