@@ -1135,6 +1135,7 @@
   "agentSelfSend": "Envoyez-le vous-même : appuyez sur « {0} » une fois que vous l’avez lu.",
   "agentSelfAuth": "Connectez-vous vous-même (Safari peut remplir votre mot de passe). J’attends.",
   "agentSelfConsent": "Cochez « {0} » vous-même si vous êtes d’accord.",
+  "agentSelfCookies": "C’est le choix des cookies du site. Appuyez vous-même sur « {0} » si ces réglages vous conviennent.",
   "agentSelfRate": "Les avis, notes et votes, c’est à vous de les donner.",
   "agentSelfOther": "Faites-le vous-même : « {0} ».",
   "agentSelfNewTab": "Touchez « {0} » vous-même : la page l'ouvre dans un nouvel onglet, et seul votre propre geste le permet. Je continuerai là-bas.",

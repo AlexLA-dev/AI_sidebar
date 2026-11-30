@@ -138,7 +138,29 @@ export interface DialChoice {
  *  «+44-GB» → "44"; "" when it names none. */
 export function optionCode(text: string): string {
   const m = /\+\s?(\d[\d ]{0,6}\d|\d)(?![\d])/.exec(text)
-  return m ? m[1].replace(/ /g, "") : ""
+  if (m) return m[1].replace(/ /g, "")
+  // (Round 150, from round 149's corpus: a hotel site's list writes «미국 (1)», «가나 (233)» — a country's name with its code
+  // in brackets and no «+». Only after a name, at the label's end, at most four digits.)
+  const b = /\p{L}[^()]*\(\s*(\d{1,4})\s*\)\s*$/u.exec(text)
+  return b ? b[1] : ""
+}
+
+// The panel's 15 languages, for a country's name in a list written in any of them.
+const NAME_LANGS = ["en", "ru", "uk", "de", "fr", "es", "it", "pt", "tr", "ar", "ja", "ko", "zh-CN", "zh-TW", "vi"]
+/** Whether an option names the region, in any of the 15 languages, or carries it as its ISO code. */
+function optionNamesRegion(o: { label: string; value?: string; iso?: string }, region: string): boolean {
+  const iso = (o.iso ?? "").trim().toUpperCase()
+  if (iso === region) return true
+  const label = o.label.toLocaleLowerCase()
+  for (const l of NAME_LANGS) {
+    try {
+      const n = new Intl.DisplayNames([l], { type: "region" }).of(region)?.toLocaleLowerCase()
+      if (n && n !== region.toLocaleLowerCase() && label.replace(/\s*\(.*$/, "").trim() === n) return true
+    } catch {
+      // an unknown language
+    }
+  }
+  return false
 }
 
 /** Decision 15f: the option of a country or dial-code control to choose, from its full list (labels, with each one's
@@ -147,18 +169,25 @@ export function optionCode(text: string): string {
  *  rest of +1); among those, the selected one when `keep` (the page's own selection, untouched by the task), else the
  *  first whose label names one of `names` in their order (the device region's country, then the code's main territory),
  *  else the first; `exclude` (the option just refused) is never chosen. Null when no option's code starts the number. */
-export function chooseDial(options: Array<{ label: string; value?: string }>, selected: string | undefined, digits: string, names: string[], keep: boolean, exclude?: string | string[]): DialChoice | null {
+export function chooseDial(options: Array<{ label: string; value?: string; code?: string; iso?: string }>, selected: string | undefined, digits: string, names: string[], keep: boolean, exclude?: string | string[]): DialChoice | null {
   const avoid = new Set(Array.isArray(exclude) ? exclude : exclude ? [exclude] : [])
-  const codeOf = (o: { label: string; value?: string }) => optionCode(o.label) || optionCode(o.value ?? "")
+  // (Round 150: the option's digits — after «+», in brackets after its name, or in the page's own dial-code attribute.)
+  const codeOf = (o: { label: string; value?: string; code?: string }) => optionCode(o.label) || (o.code ?? "").replace(/\D/g, "") || optionCode(o.value ?? "")
   const fits = options.filter((o) => { const c = codeOf(o); return !!c && digits.startsWith(c) })
-  if (!fits.length) return null
+  if (!fits.length) {
+    // (No option carries a code: the code's main territory by its ISO attribute or its name in the 15 languages — only for
+    // a code several countries share, whose main territory is the director's table's; otherwise none, and the person is asked.)
+    const main = [digits.slice(0, 3), digits.slice(0, 2), digits.slice(0, 1)].map((c) => (MAIN_REGION[c] ? { c, r: MAIN_REGION[c] } : null)).find(Boolean)
+    const byName = main ? options.find((o) => !codeOf(o) && !avoid.has(o.label) && optionNamesRegion(o, main.r)) : undefined
+    return byName && main ? { code: main.c, chosen: byName.label, others: [] } : null
+  }
   const code = fits.map(codeOf).sort((a, b) => b.length - a.length)[0]
   const withCode = fits.filter((o) => codeOf(o) === code)
   const pool = withCode.filter((o) => !avoid.has(o.label))
   if (!pool.length) return null
   const low = (s: string) => s.toLocaleLowerCase()
   const kept = keep && selected && !avoid.has(selected) ? pool.find((o) => o.label === selected || o.value === selected) : undefined
-  const named = names.map((n) => pool.find((o) => low(o.label).includes(low(n)) || (n.startsWith("-") && (o.value ?? "").endsWith(n)))).find(Boolean)
+  const named = names.map((n) => pool.find((o) => low(o.label).includes(low(n)) || (n.startsWith("-") && (low(o.value ?? "").endsWith(low(n)) || low(o.iso ?? "") === low(n.slice(1)))))).find(Boolean)
   const pick = kept ?? named ?? pool[0]
   return { code, chosen: pick.label, others: withCode.filter((o) => o !== pick).map((o) => o.label) }
 }

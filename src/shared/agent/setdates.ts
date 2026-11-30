@@ -10,7 +10,7 @@
 // - «no date control recognised»: the model presses by hand, under today's day rules.
 
 import { addDays, looksLikeSlot, timesIn } from "./rules.ts"
-import { bareDayLabel, dayItems, dayOf, dayWords, isDateLabel, monthIn, pureDateLabel, weekdayIn } from "./dates.ts"
+import { bareDayLabel, dayItems, dayOf, dayOfLoose, dayWords, isDateLabel, monthIn, pureDateLabel, weekdayIn } from "./dates.ts"
 import type { MapItem, PageMap } from "./types.ts"
 
 export const MAX_DAYS = 7
@@ -64,8 +64,29 @@ export interface DatesResult {
 const APPLY = /^\s*(apply|done|ok|select dates|confirm dates|save dates|применить|готово|выбрать|застосувати|готово|anwenden|übernehmen|fertig|appliquer|terminé|valider les dates|aplicar|listo|hecho|applica|fatto|conferma date|concluir|pronto|uygula|tamam|適用|完了|決定|적용|완료|확인|应用|完成|确定|套用|確定|تطبيق|تم|áp dụng|xong|chọn)\s*$/iu
 // A picker's «next month» (its words, or what the page's code calls a wordless arrow).
 const NEXT = /(next month|next|›|»|→|>|следующ|далее|наступн|nächst|weiter|suivant|siguiente|successiv|próximo|seguinte|sonraki|次の月|次へ|다음|下个月|下一|下月|التالي|tiếp|chevron-?right|arrow-?right)/iu
-// A control that opens the dates: its words name the dates or the check-in.
-const OPENS = /(date|dates|check-?in|check-?out|arrival|when|calendar|fecha|llegada|entrada|date d|arrivée|datum|anreise|data|arrivo|chegada|дата|даты|заезд|когда|календар|tarih|giriş|日付|チェックイン|日程|날짜|체크인|日期|入住|التاريخ|الوصول|ngày|nhận phòng)/iu
+// A control that opens the dates: its words name the dates or the check-in. (Round 150, decision 38 from the replay: whole
+// words — «Datenschutz», «Standortdaten» held «date»; a German compound ending in «datum» and the Turkish and Slavic
+// endings stay; the scripts written without spaces keep the word as it is.)
+const OPENS = /(?<!\p{L})(dates?|check-?in|check-?out|arrival|when|calendar|fechas?|llegada|entrada|date d|arrivée|\p{L}*datum|anreise|data|arrivo|chegada|дат[аыеу]|заезд\p{L}{0,2}|когда|календар\p{L}{0,2}|tarih[ie]?|giriş|ngày|nhận phòng|التاريخ|الوصول)(?!\p{L})|日付|チェックイン|日程|날짜|체크인|日期|入住/iu
+const OPENS_ALL = new RegExp(OPENS.source, "giu")
+// «valid until / gültig bis / válido hasta …» in the 15 languages: a date after it (or before, in the languages that put
+// it first) is a validity, never a day to choose.
+const VALID_UNTIL = /(valid (until|till|through)|expires?|gültig bis|válid[oa] hasta|valable jusqu|valide jusqu|valid[oa] fino|válid[oa] até|действител\p{L}* до|дійсн\p{L}* до|діє до|kadar geçerli|geçerlilik|まで有効|有効期限|까지 유효|유효기간|有效期至|有效期|有效至|có hiệu lực đến|hạn đến|صالح حتى|ساري حتى|صالحة حتى)/iu
+/** Decision 38, from round 149's replay: an opener's words name the dates on a field, or on a short button — at most three
+ *  words besides a date's own, or two or more date words («Select dates Check-in date — Check-out date») — never a
+ *  product's or an event's title («Entrada para el espectáculo WAH»), never a validity. */
+function openerLabel(i: MapItem): boolean {
+  if (VALID_UNTIL.test(i.label)) return false
+  if (pureDateLabel(i.label)) return true
+  // (Words a page's spans run together — «Select datesMon 30 Nov — Wed 2 Dec», the replay's stay list — are read apart at a
+  // lowercase-to-capital step.)
+  const label = i.label.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
+  if (!OPENS.test(label)) return false
+  if (i.role === "textbox" || i.role === "combobox") return true
+  if ((label.match(OPENS_ALL) ?? []).length >= 2) return true
+  const words = label.split(/[\s,;:·•|–—/()（）[\]]+/u).filter((t) => /\p{L}/u.test(t) && monthIn(t) < 0 && !weekdayIn(t))
+  return words.length <= 3
+}
 // A page saying the day is full or has nothing free, in the panel's languages.
 export const FULL = /(fully booked|sold out|no availability|not available|no (free |available )?(times|slots|tables|rooms)|agotad|completo|no disponible|complet|indisponible|ausgebucht|nicht verfügbar|esaurit|non disponibil|esgotad|indisponível|нет мест|занято|нет свободн|нет доступн|dolu|müsait değil|満席|空きなし|予約不可|마감|예약 불가|만실|已满|无空|已售罄|額滿|محجوز|لا يوجد|hết chỗ|kín chỗ)/iu
 
@@ -83,7 +104,7 @@ function dateContext(map: PageMap): boolean {
 function dayControl(map: PageMap, iso: string): MapItem | null {
   // (Decision 38 (a, b): a day is a label of a date's words only; a bare number only inside a date context.)
   const context = dateContext(map)
-  const items = dayItems(map, iso).filter((i) => CHOICE_ROLES.has(i.role) && !i.lock && (pureDateLabel(i.label) || (bareDayLabel(i.label) && context)))
+  const items = dayItems(map, iso).filter((i) => CHOICE_ROLES.has(i.role) && !i.lock && !VALID_UNTIL.test(i.label) && (pureDateLabel(i.label) || (bareDayLabel(i.label) && context)))
   return items.find((i) => !greyed(i)) ?? items[0] ?? null
 }
 
@@ -264,8 +285,9 @@ async function setOne(io: DatesIO, day: string, end: string | undefined, budget:
     // (Decision 38: one opener a task — its words name the dates, or it is a date's words only, never a day before today;
     // after it, nothing more but the picker's own controls.)
     const today = budget.today ?? new Date().toISOString().slice(0, 10)
-    const past = (l: string) => { const d = dayOf(l, today); return !!d && d < today }
-    const opener = budget.opened ? null : map.items.find((i) => !tried.has(i.id) && !i.lock && (i.role === "button" || i.role === "combobox" || i.role === "textbox" || i.role === "link" || i.role === "other") && i.label.length <= 60 && (OPENS.test(i.label) || pureDateLabel(i.label)) && !looksLikeSlot(i.label) && !past(i.label))
+    // (A range chip «SUN 29 –» — a weekday and a number, no month — is read by its weekday too: a past first day is never pressed.)
+    const past = (l: string) => { const d = dayOfLoose(l, today); return !!d && d < today }
+    const opener = budget.opened ? null : map.items.find((i) => !tried.has(i.id) && !i.lock && (i.role === "button" || i.role === "combobox" || i.role === "textbox" || i.role === "link" || i.role === "other") && i.label.length <= 60 && openerLabel(i) && !looksLikeSlot(i.label) && !past(i.label))
     if (opener) {
       tried.add(opener.id)
       budget.opened = true

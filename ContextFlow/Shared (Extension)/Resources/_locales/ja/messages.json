@@ -3317,6 +3317,9 @@
  "agentSelfConsent": {
   "message": "同意する場合は、「{0}」にご自身でチェックを入れてください。"
  },
+ "agentSelfCookies": {
+  "message": "これはサイトのCookieの選択です。この設定でよければ、ご自身で「{0}」を押してください。"
+ },
  "agentSelfRate": {
   "message": "レビュー、評価、投票はご自身で行ってください。"
  },

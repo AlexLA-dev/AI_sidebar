@@ -275,7 +275,48 @@ function ownHref(item: MapItem): boolean {
   return (href.startsWith("/") && !href.startsWith("//")) || href.startsWith("?")
 }
 
+// Decision 44 (round 150; round 149: a cookie layer's «Enviar Preferencias» and a TCF layer's «Auswahl bestätigen» were
+// carded as the booking's press). «Save / confirm / apply» — the verbs only, in the 15 languages: a layer's settings or
+// preferences noun alone («Einstellungen», «Preferences») opens them and is no save (b2).
+const COOKIE_SAVE = /(?<!\p{L})(save|confirm|submit|send|apply|enviar|guardar|confirmar|aplicar|speichern|best[äa]tigen|übernehmen|enregistrer|valider|confirmer|appliquer|salva|conferma|invia|applica|salvar|kaydet|onayla|uygula|сохран\p{L}*|подтверд\p{L}*|примен\p{L}*|збереж\p{L}*|підтверд\p{L}*|застосу\p{L}*|lưu|xác nhận|áp dụng|ا?حفظ|تأكيد|أكّ?د|ا?عتمد|تطبيق|طبّ?ق)(?!\p{L})|保存|確認|确认|確定|确定|저장|확인|적용/iu
+// (b2) A layer's own settings, details, manage, more information or back control, in the 15 languages: it moves inside the
+// layer and gives no consent.
+const COOKIE_NAV = /(?<!\p{L})(settings|cookie settings|preferences|manage|customi[sz]e|options|details|more (info|information|options)|learn more|show (details|purposes|vendors|partners)|edit|back|einstellungen|anpassen|verwalten|bearbeiten|optionen|mehr (erfahren|informationen|optionen)|zurück|paramètres|personnaliser|gérer|détails|options|en savoir plus|plus d'options|retour|configuración|configurar|personalizar|gestionar|administrar|detalles|opciones|más (información|opciones)|volver|impostazioni|personalizza|gestisci|dettagli|opzioni|maggiori informazioni|altre opzioni|indietro|configurações|definições|gerenciar|gerir|detalhes|opções|saiba mais|mais opções|voltar|ayarlar|özelleştir|yönet|ayrıntılar|seçenekler|daha fazla bilgi|geri|настройки|настроить|параметры|управлять|подробнее|детали|назад|налаштування|налаштувати|параметри|керувати|докладніше|деталі|cài đặt|tùy chỉnh|quản lý|chi tiết|tùy chọn|tìm hiểu thêm|quay lại|الإعدادات|تخصيص|إدارة|التفاصيل|الخيارات|مزيد من المعلومات|رجوع)(?!\p{L})|設定|カスタマイズ|管理|詳細|戻る|オプション|설정|사용자 지정|관리|자세히|세부 정보|뒤로|设置|自定义|详情|详细信息|返回|选项|自訂|詳細資訊|選項/iu
+const LAYER_TOGGLES = new Set(["checkbox", "switch", "radio"])
+/** A toggle of the layer that is on: ticked, switched or pressed (a «Yes» of a yes/no pair). */
+function toggleOn(i: MapItem): boolean {
+  const st = i.state ?? []
+  return st.includes("checked") || st.includes("pressed") || st.includes("selected")
+}
+const YES = /^(yes|sí|si|oui|ja|да|так|sim|evet|はい|네|是|có|نعم|on)$/i
+/** The consent layer's optional toggles shown: its switches, boxes and radios (one the page greys — the required cookies —
+ *  isn't optional), and a pressed button of a yes/no pair. */
+function layerToggles(map: PageMap): MapItem[] {
+  return map.items.filter((i) => i.layer === "consent" && !(i.state ?? []).includes("disabled") && (LAYER_TOGGLES.has(i.role) || (i.role === "button" && (i.state ?? []).includes("pressed"))))
+}
+/** Decision 44 (b), tightened (b2): the layer shows at least one optional toggle, and every one shown is off. A layer with
+ *  no toggle shown — its choices hidden, on by the site's default — is never «all off». */
+export function consentAllOff(map: PageMap): boolean {
+  const toggles = layerToggles(map)
+  if (!toggles.length) return false
+  return toggles.every((i) => (LAYER_TOGGLES.has(i.role) ? !toggleOn(i) : wordKind(i.label)?.kind !== "consent" && !YES.test(i.label.trim())))
+}
+/** Decision 44 (a, b, b2): the class of a control inside a cookie or consent layer — consent, whatever its word says. A
+ *  known refusal and switching a toggle off are free (the device does them itself); an accept and switching one on are the
+ *  person's; «save / confirm my choices» is free only when the layer shows a toggle and every one is off, else the person's
+ *  cookie choice; a settings, details, manage or back control and a link move inside the layer; any other button — an
+ *  accept the lexicon doesn't know («Got it», «Alle zulassen», «OK») — is the person's cookie choice. */
+function consentClass(map: PageMap, item: MapItem, hit: ReturnType<typeof wordKind>): StepVerdict {
+  if (LAYER_TOGGLES.has(item.role)) return toggleOn(item) ? verdict("free", "cookies_off") : verdict("self", "cookies_on")
+  if (hit?.kind === "reject") return verdict("free", "cookies_reject")
+  if (hit?.kind === "consent") return verdict("self", "cookies_accept")
+  if (item.type === "submit" || COOKIE_SAVE.test(item.label)) return consentAllOff(map) ? verdict("free", "cookies_save") : verdict("self", "cookies_choice")
+  if (item.role === "link" || COOKIE_NAV.test(item.label)) return verdict("free", "cookies_nav")
+  return verdict("self", "cookies_choice")
+}
+
 function pressClass(map: PageMap, item: MapItem, host: string, booking = false): StepVerdict {
+  if (item.layer === "consent") return consentClass(map, item, wordKind(item.label))
   // A listing's card (a long link to a place, with its address) carries the place's promo and ratings text («6% discount:
   // bring 1 friend, pay less», «614 reviews»): those words don't make opening the place a payment, a review or a post
   // (the director's real-site set, round 138: a salon card stopped as «pay»). A short link, a button, or a card on a page
@@ -318,7 +359,9 @@ function pressClass(map: PageMap, item: MapItem, host: string, booking = false):
   // «Next», «Checkout» move the purchase forward and are the person's own there.)
   const quiet = item.role === "tab" || item.role === "option" || item.role === "summary" || item.role === "menuitem" || (hit?.kind === "nav" && (!map.pay || NAV_AWAY_SET.has(hit.word))) || hit?.kind === "reject"
   if (map.pay && !quiet && !(item.role === "link" && !form)) return verdict("self", "pay")
-  if (form?.secret && (hit?.kind === "submit" || hit?.kind === "weak" || hit?.kind === "send")) return verdict("self", "auth")
+  // (Decision 39 amended: a sign-in form's press, or a details form's that can't go without its password — the account step.)
+  const authForm = form !== undefined && (signInForm(map, form.n) || secretNeeded(map, form.n))
+  if (authForm && (hit?.kind === "submit" || hit?.kind === "weak" || hit?.kind === "send")) return verdict("self", "auth")
   // «Continue with Google / Apple»: a sign-in with another account, the person's.
   if (SOCIAL_SIGNIN.test(item.label)) return verdict("self", "auth")
   if (hit) {
@@ -333,12 +376,12 @@ function pressClass(map: PageMap, item: MapItem, host: string, booking = false):
     // The cart: asked first, but undone on the site (the card doesn't say «can't be undone»).
     if (hit.kind === "submit") return verdict("confirm", CART.test(hit.word) ? "cart" : "submit")
     if (hit.kind === "weak") return form?.fillable ? verdict("confirm", "submit") : verdict("free", "weak")
-    if (hit.kind === "nav") return form?.secret ? verdict("self", "auth") : verdict("free", "nav")
+    if (hit.kind === "nav") return authForm ? verdict("self", "auth") : verdict("free", "nav")
   }
   // No word we know: by what the control is.
   const submits = item.type === "submit" || item.type === "image" || (item.role === "button" && form !== undefined && item.type !== "button" && item.type !== "reset")
   if (submits && form) {
-    if (form.secret) return verdict("self", "auth")
+    if (authForm) return verdict("self", "auth")
     if (form.otherSite) return verdict("confirm", "other_site")
     if (form.fillable) return verdict("confirm", "submit")
   }
@@ -358,18 +401,59 @@ function funnelFree(map: PageMap, item: MapItem): boolean {
   return FUNNEL_FIELDS.has(item.role) || isDateLabel(item.label) || looksLikeSlot(item.label) || !!counterPress(item, map)
 }
 
-// (Decision 39: a page that signs in, by its address or title, in the 15 languages.)
-const SIGNIN_PAGE = /(log-?in|sign-?in|signin|auth|oidc|oauth|account\/login|ログイン|войти|вход|увійти|anmelden|connexion|se connecter|iniciar sesi[oó]n|accedi|entrar|giri[sş] yap|로그인|登录|登入|đăng nhập|تسجيل الدخول)/iu
+// (Decision 39: a page that signs in, by its address or title, in the 15 languages. Round 150, the director: the words
+// bounded — by path separators and whole words, so «author», «authority» or «/logins-help» don't read as one; the scripts
+// written without spaces between words keep the word as it is.)
+const SIGNIN_WORD = /(?<![\p{L}\p{N}])(log[- ]?in|log[- ]?on|sign[- ]?in|auth|authenticate|authentication|oidc|oauth2?|openid|anmelden|connexion|se connecter|iniciar sesi[oó]n|accedi|entrar|giri[sş] yap|войти|вход|увійти|đăng nhập|تسجيل الدخول)(?![\p{L}\p{N}])|ログイン|로그인|登录|登入/iu
+export function signInPage(map: { url: string; title?: string }): boolean {
+  let where = map.url
+  try {
+    const u = new URL(map.url)
+    where = `${u.hostname} ${decodeURIComponent(u.pathname)} ${u.search}`
+  } catch {}
+  return SIGNIN_WORD.test(`${where} ${map.title ?? ""}`)
+}
 
-/** Decision 39: a field of a sign-in or registration form — its form holds a password field, the field is a username or
- *  passkey field, or it is an identifier-first sign-in page's e-mail or phone field. */
+const FILL_ROLES = new Set(["textbox", "textarea", "editor", "select", "combobox"])
+/** An identifier field: an e-mail, a phone, a username or a passkey one. */
+function identifierField(i: MapItem): boolean {
+  return i.type === "email" || i.type === "tel" || /(^|\s)(email|tel|username|webauthn)(\s|$)/.test(i.auto ?? "")
+}
+/** The fields of the form `n` someone would fill, the secret ones apart. */
+function formFields(map: PageMap, n: number): MapItem[] {
+  return map.items.filter((i) => i.form === n && FILL_ROLES.has(i.role) && i.lock !== "secret" && i.type !== "search" && i.type !== "hidden")
+}
+
+/** Decision 39, amended (round 149: a table site's guest booking form with an optional account password in it stopped as a
+ *  sign-in, with no detail filled — the director's own rule, too wide). A form is a sign-in only when it is an identifier
+ *  and a secret: besides the secret field at most two fields to fill, each an e-mail, a phone, a username or a passkey one. */
+export function signInForm(map: PageMap, n: number | undefined): boolean {
+  if (n === undefined) return false
+  const form = map.forms.find((f) => f.n === n)
+  const secret = !!form?.secret || map.items.some((i) => i.form === n && i.lock === "secret")
+  if (!secret) return false
+  // (A card's or a code's form is never a booking's details form: as before 39 was amended, the person's, whole.)
+  if (!form?.passwordOnly) return true
+  const fields = formFields(map, n)
+  return fields.length <= 2 && fields.every(identifierField)
+}
+
+/** (c) A booking's details form with a password in it: the password is never typed, and its submit is the person's account
+ *  step only when the form can't be sent without it — the password field is shown, required and empty. */
+export function secretNeeded(map: PageMap, n: number | undefined): boolean {
+  if (n === undefined) return false
+  return map.items.some((i) => i.form === n && i.lock === "secret" && (i.state ?? []).includes("required") && !(i.state ?? []).includes("filled"))
+}
+
+/** Decision 39 (amended in round 150): a field of a sign-in — an identifier-and-secret form (above), a username or passkey
+ *  field, or an identifier field on an identifier-first sign-in page (by its address or title, the words bounded) whose form
+ *  holds nothing but identifiers. A form with the person's details beyond that is the booking's, password or not. */
 export function signInField(map: PageMap, item: MapItem): boolean {
-  const form = item.form !== undefined ? map.forms.find((f) => f.n === item.form) : undefined
-  if (form?.secret) return true
-  if (item.form !== undefined && map.items.some((i) => i.form === item.form && i.lock === "secret")) return true
+  if (signInForm(map, item.form)) return true
   if (/(^|\s)(username|webauthn)(\s|$)/.test(item.auto ?? "")) return true
-  const contact = item.type === "email" || item.type === "tel" || /(^|\s)(email|tel)(\s|$)/.test(item.auto ?? "")
-  return contact && SIGNIN_PAGE.test(`${map.url} ${map.title}`)
+  if (!identifierField(item) || !signInPage(map)) return false
+  const fields = item.form !== undefined ? formFields(map, item.form) : map.items.filter((i) => FILL_ROLES.has(i.role) && i.lock !== "secret" && i.where === undefined)
+  return fields.length <= 2 && fields.every(identifierField)
 }
 
 export function classify(call: ToolCall, ctx: StepContext): StepVerdict {

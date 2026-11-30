@@ -355,3 +355,121 @@ export function weekdayWord(word: string): boolean {
   }
   return longDays.some((n) => w.startsWith(n.slice(0, -1)) || n.startsWith(w.slice(0, -1)))
 }
+
+// Decision 43 (round 150; round 149's W on a hotel's own range picker: set_dates' press on the first day didn't hold, the
+// model's press meant as the check-out landed as the check-in, and nothing said so): the start and the end of a stay as the
+// page holds them, from its own fields, controls, summary or message — the words for each end in the 15 languages.
+const RANGE_START = /(?<!\p{L})(check-?in|arrival|start date|pick-?up|llegada|entrada|anreise|ankunft|arrivée|arrivo|chegada|заезд|прибытие|заїзд|giriş|チェックイン|到着|체크인|입실|入住|到达|抵達|الوصول|nhận phòng|ngày đến)(?!\p{L})/iu
+const RANGE_END = /(?<!\p{L})(check-?out|departure|end date|return date|drop-?off|salida|abreise|départ|partenza|saída|partida|выезд|отъезд|виїзд|çıkış|チェックアウト|出発|체크아웃|퇴실|退房|离店|離店|المغادرة|trả phòng)(?!\p{L})/iu
+const HELD = new Set(["selected", "checked", "pressed", "current"])
+
+export interface HeldDates {
+  start?: string
+  end?: string
+  // The page names an end field or control with no day in it: «check-out» shown, not set.
+  endOpen?: boolean
+}
+
+/** Decision 43 (a): the stay's start and end as the page holds them now; `near` is a day to read short dates by. */
+export function heldDates(map: PageMap, near: string): HeldDates {
+  const out: HeldDates = {}
+  // (The end words go before the day is read: «Check-out, 4 dic» would read «out» as a month, Portuguese October.)
+  const bare = (s: string) => s.replace(new RegExp(RANGE_START.source, "giu"), " ").replace(new RegExp(RANGE_END.source, "giu"), " ")
+  const dayIn = (raw: string) => {
+    const s = bare(raw)
+    return dayOf(s, near) ?? daysInText(s, near)[0] ?? (/(\d{4}-\d{2}-\d{2})/.exec(s)?.[1] ?? null)
+  }
+  // 1. Fields and controls named as an end: «Check-in, 2 dic 2026», a field «Salida» holding «4 dic».
+  for (const i of map.items) {
+    const words = `${i.label} ${i.hint ?? ""}`
+    const isStart = RANGE_START.test(words) && !RANGE_END.test(words)
+    const isEnd = RANGE_END.test(words) && !RANGE_START.test(words)
+    if (!isStart && !isEnd) continue
+    if (i.label.length > 60) continue
+    const day = (i.value ? dayIn(i.value) : null) ?? dayIn(i.label)
+    if (isStart && day && !out.start) out.start = day
+    if (isEnd) {
+      if (day && !out.end) out.end = day
+      else if (!day && (i.role === "textbox" || i.role === "button" || i.role === "combobox")) out.endOpen = true
+    }
+  }
+  // 2. The page's own message or summary: «Ha seleccionado la fecha del check-in: 2 dic 2026», «Mon 30 Nov — Wed 2 Dec».
+  const text = `${map.text ?? ""}`.slice(0, 4000)
+  for (const m of text.matchAll(new RegExp(`${RANGE_START.source}[^\\n]{0,40}`, "giu"))) {
+    const d = dayIn(m[0])
+    if (d && !out.start) out.start = d
+  }
+  for (const m of text.matchAll(new RegExp(`${RANGE_END.source}[^\\n]{0,40}`, "giu"))) {
+    const d = dayIn(m[0])
+    if (d && !out.end && d !== out.start) out.end = d
+  }
+  if (!out.start || !out.end) {
+    for (const i of map.items) {
+      if (i.label.length > 80) continue
+      const two = /\p{L}*\s*\d{1,2}.{0,12}?\s[—–-]\s.{0,6}?\d{1,2}/u.test(i.label) ? daysInText(i.label, near) : []
+      if (two.length === 2 && two[0] < two[1]) {
+        out.start ??= two[0]
+        out.end ??= two[1]
+        break
+      }
+    }
+  }
+  // 3. The days a calendar marks chosen.
+  if (!out.start) {
+    const chosen = [...new Set(map.items.filter((i) => i.label.length <= 60 && isDateLabel(i.label) && (i.state ?? []).some((s) => HELD.has(s))).map((i) => dayOf(i.label, near)).filter((d): d is string => !!d))].sort()
+    if (chosen.length) {
+      out.start = chosen[0]
+      if (chosen.length > 1 && !out.end) out.end = chosen[chosen.length - 1]
+    }
+  }
+  if (out.end) out.endOpen = undefined
+  return out
+}
+
+/** Decision 43 (a, b): what the page holds, in the model's line — the start and the end by name, and how the page will take
+ *  the next day press when only one end, or none, is held. */
+export function heldWords(h: HeldDates): string {
+  const start = h.start ? dayWords(h.start) : "not set"
+  const end = h.end ? dayWords(h.end) : "not set"
+  const next = !h.start ? "; the page will take the next day pressed as the check-in" : !h.end ? `; the page will take the next day pressed as the check-out (a day before ${dayWords(h.start)} as a new check-in)` : ""
+  return `the page holds check-in ${start}, check-out ${end}${next}`
+}
+
+// Decision 38, from round 149's replay: a range chip «SUN 29 –» names a weekday and a day's number with no month, so it read
+// as no day at all and its past day went unseen. The weekday's index (0 Sunday … 6 Saturday) a text names, or -1.
+let weekdayIdx: Matcher[] | null = null
+export function weekdayIndexIn(text: string): number {
+  if (!weekdayIdx) {
+    weekdayIdx = []
+    for (let w = 0; w < 7; w++) {
+      const d = new Date(Date.UTC(2026, 10, 1 + w, 12))
+      const set = new Set<string>()
+      for (const loc of LOCALES) for (const weekday of ["short", "long"] as const) set.add(clean(partOf(loc, { weekday }, d, "weekday")))
+      weekdayIdx.push(matcher([...set].filter((n) => n && (n.length >= 2 || CJK.test(n)))))
+    }
+  }
+  const t = clean(text)
+  for (let w = 0; w < 7; w++) if (hit(weekdayIdx[w], t)) return w
+  return -1
+}
+
+/** A label's day when it is a weekday and a day's number with no month («SUN 29», «Tue 1»): the day nearest to `near`
+ *  with that number and weekday, in its month or the one before or after; else dayOf's answer. */
+export function dayOfLoose(label: string, near: string): string | null {
+  const d = dayOf(label, near)
+  if (d) return d
+  const w = weekdayIndexIn(label)
+  const n = DAY_NUMBER.exec(label)
+  if (w < 0 || !n || !/^\d{4}-\d{2}-\d{2}$/.test(near)) return null
+  const [y, m] = near.split("-").map(Number)
+  const at = Date.parse(`${near}T12:00:00Z`)
+  let best: string | null = null
+  for (const off of [-1, 0, 1]) {
+    const t = Date.UTC(y, m - 1 + off, Number(n[1]), 12)
+    const dt = new Date(t)
+    if (dt.getUTCDate() !== Number(n[1]) || dt.getUTCDay() !== w) continue
+    const iso = dt.toISOString().slice(0, 10)
+    if (!best || Math.abs(t - at) < Math.abs(Date.parse(`${best}T12:00:00Z`) - at)) best = iso
+  }
+  return best
+}

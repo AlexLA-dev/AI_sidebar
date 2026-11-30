@@ -3317,6 +3317,9 @@
  "agentSelfConsent": {
   "message": "Setz das Häkchen bei „{0}“ selbst, wenn du einverstanden bist."
  },
+ "agentSelfCookies": {
+  "message": "Das ist die Cookie-Auswahl der Seite. Tipp selbst auf „{0}“, wenn du diese Einstellungen willst."
+ },
  "agentSelfRate": {
   "message": "Bewertungen, Sterne und Stimmen gibst nur du ab."
  },

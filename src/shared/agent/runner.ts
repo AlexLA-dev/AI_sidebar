@@ -8,7 +8,7 @@
 //   device's own check says (classify.ts runs again on the device's map).
 
 import { APPLE_TOOLS } from "./call.ts"
-import { dayItems, dayOf, dayWords, daysInText, isDateLabel, showsDay, weekdayOnly } from "./dates.ts"
+import { dayItems, dayOf, dayWords, daysInText, heldDates, heldWords, isDateLabel, showsDay, weekdayOnly } from "./dates.ts"
 import { wordTest } from "./match.ts"
 import { pricedIn, basesIn, basisWords, type Basis } from "./basis.ts"
 import { ADDRESS_STOP_WORDS, BOOKING_WORDS, CANCEL_TERMS_WORDS, NEXT_FREE_WORDS } from "./words.ts"
@@ -183,6 +183,10 @@ export interface AgentState {
   // A stay's or a rental's days as set_dates set them (its first day, and its last when known): pressing either by hand
   // afterwards is never refused (round 141: a stays site's last day refused as «before the asked day» and «pressed already»).
   stay?: { in: string; out?: string }
+  // Decision 43 (c): the starts of an earliest-free stay the page showed unavailable (greyed, or found full by set_dates).
+  fullStarts?: string[]
+  // Round 150: the dial control matched no option for the person's number — said once.
+  dialMissSaid?: boolean
   // Decision 24: the price limit's question was asked (the page showed no amount of its basis), and how many answers
   // the person had given when the press was refused (an answer after it approves the press).
   limitAsked?: boolean
@@ -511,7 +515,15 @@ async function phoneFirst(state: AgentState, io: RunnerIO, call: ToolCall, typed
     const codes = codesOf(text)
     const r = await io.act({ tool: "dial", id: dial.id, codes: [internationalDigits(text)!], names: dialNames(codes, deviceRegion(), map.lang), keep: !touched, avoid: state.dialRefused ?? [], why: "", expect: { label: dial.label, role: dial.role } }).catch(() => null)
     const pick = r?.ok && r.data ? (JSON.parse(r.data) as DialChoice) : null
-    if (!pick) return null
+    if (!pick) {
+      // (Round 150, from round 149's corpus: the dial control's options unread, the whole number then typed into a field for
+      // the national part only, refused twice with nothing said. The device says it once; the person is asked, as before.)
+      if (!state.dialMissSaid) {
+        state.dialMissSaid = true
+        state.noteNext = `the country code control «${dial.label.slice(0, 40)}»${dial.value ? ` (now ${dial.value.slice(0, 20)})` : ""} has no option the device could match to the calling code of the person's saved number: the number can't go in with another country — ask the person (ask_user) with what the control shows`
+      }
+      return null
+    }
     const national = nationalPart(text, pick.code)
     state.dialTouched = [...new Set([...(state.dialTouched ?? []), dial.id])]
     state.phoneDial = { dialId: dial.id, dialLabel: dial.label, dialRole: dial.role, fieldId: field.id, others: pick.others, national, code: pick.code, digits: internationalDigits(text)! }
@@ -681,6 +693,14 @@ async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict:
     ? `; the service chosen now is «${choosing.row.replace(/\s+/g, " ").slice(0, 70)}»${choosing.asked ? ` — the plan's service («${choosing.asked.slice(0, 40)}»): keep it and go on with its day and time` : ""}`
     : ""
   state.log.push({ call: logged, target: target ?? undefined, result: `${noteOf(result)}${chose}${byPlan ? " (allowed in the plan)" : ""}` })
+  // Decision 43 (a): after the model's press or typing on a stay's date control, what the page holds now — the start and the
+  // end by name (round 149: the press meant as the check-out landed as the check-in, and nothing said so).
+  const stayB = state.plan?.booking
+  const dateLabel = /"(.*)"$/.exec(target ?? "")?.[1] ?? ""
+  if (stayB && DAY_KINDS.has(stayB.kind) && result.ok && (call.tool === "click" || call.tool === "type" || call.tool === "select") && (isDateLabel(dateLabel) || !!call.date || /^\d{4}-\d{2}-\d{2}$/.test(call.text ?? ""))) {
+    const now = await io.map({}).catch(() => null)
+    if (now) state.log[state.log.length - 1].result += `; ${heldWords(heldDates(now, stayB.date))}`
+  }
   // A tap that changed nothing isn't done (128: five ✓ «Opening Harbour View Suites again…» on a card that never opened).
   const idle = (call.tool === "click" || call.tool === "go") && /^nothing changed on the page/.test(result.note ?? "")
   state.lines.push(line(call, verdict, target, result.ok && !idle, undefined, byPlan))
@@ -1384,6 +1404,25 @@ function lastPressPage(map: PageMap): boolean {
 /** A date control on the page: a date field, a day's cell or button, a date picker's own field. */
 export function dateControlShown(map: PageMap): boolean {
   return map.items.some((i) => i.type === "date" || (i.label.length <= 60 && isDateLabel(i.label))) || !!(map.items.some((i) => (i.role === "textbox" || i.role === "combobox") && /\b(date|dates|check-?in|check-?out)\b/i.test(i.label)))
+}
+
+/** Decision 43 (c): why the booking's press waits on an earliest-free stay (a stay whose dates the request doesn't fix):
+ *  the page holds a start later than the request's first day, and the earlier starts weren't shown unavailable — or null.
+ *  The person's own answer naming the later start lets it through. */
+export function laterStart(state: AgentState, map: PageMap): string | null {
+  const b = state.plan?.booking
+  if (!b?.date || b.dateEnd || !DAY_KINDS.has(b.kind)) return null
+  const held = heldDates(map, b.date)
+  const start = held.start ?? state.stay?.in
+  if (!start || start <= b.date) return null
+  if (daysInText((state.replies ?? []).join("\n"), b.date).includes(start)) return null
+  const earlier: string[] = []
+  for (let d = b.date; d < start && earlier.length < 31; d = addDays(d, 1)) earlier.push(d)
+  const open = earlier.filter((d) => !(state.fullStarts ?? []).includes(d))
+  if (!open.length) return null
+  const nights = held.end ? Math.max(1, Math.round((Date.parse(held.end) - Date.parse(start)) / 86_400_000)) : nightsIn(state.request) || 1
+  const span = open.length === 1 ? dayWords(open[0]) : `${dayWords(open[0])} to ${dayWords(open[open.length - 1])}`
+  return `this ${b.kind} starts ${dayWords(start)}, later than the request's first day (${dayWords(b.date)}), and the page never showed ${span} unavailable as a start for ${nights} night${nights === 1 ? "" : "s"}: the earliest free stay comes first — set the dates from ${dayWords(open[0])} (set_dates) and read what the page answers, or ask_user with what the page shows`
 }
 
 export function unsetDays(state: AgentState, map: PageMap): string | null {
@@ -2394,11 +2433,13 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // page address and three a task; when that changes nothing the banner is the model's, as before.
     if ((!io.planning || state.plan?.approved) && (state.cookieDevice ?? 0) < 3 && !(state.cookiePages ?? []).includes(map.url)) {
       const ctx = { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) }
-      const reject = map.items.find((i) => {
+      const byReason = (reason: string) => map.items.find((i) => {
         if (i.where !== "dialog" || (i.role !== "button" && i.role !== "link")) return false
         const v = classify({ tool: "click", id: i.id, why: "" }, ctx)
-        return v.cls === "free" && v.reason === "cookies_reject"
+        return v.cls === "free" && v.reason === reason
       })
+      // (Decision 44 (b): no refusal in the layer — its «save my choices» when every optional toggle shows off.)
+      const reject = byReason("cookies_reject") ?? byReason("cookies_save")
       if (reject) {
         state.cookieDevice = (state.cookieDevice ?? 0) + 1
         state.cookiePages = [...(state.cookiePages ?? []), map.url]
@@ -2415,6 +2456,12 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     if (state.staleFix && !state.staleFix.said && state.staleFix.msg && fieldMessages(map) === state.staleFix.msg && !state.refused) {
       state.staleFix.said = true
       state.refused = `«${state.staleFix.msg.slice(0, 120)}» was shown before «${state.staleFix.label.slice(0, 40)}» was changed${state.staleFix.to ? ` (to «${state.staleFix.to.slice(0, 40)}»)` : ""}: the page checks it again only on its next press — press it again rather than reading that message as the answer`
+    }
+    // Decision 43 (c): an earliest-free stay's starts the page shows greyed, kept for the booking's press.
+    const fb = state.plan?.booking
+    if (state.plan?.approved && fb?.date && DAY_KINDS.has(fb.kind) && !fb.dateEnd) {
+      const grey = map.items.filter((i) => i.label.length <= 60 && isDateLabel(i.label) && greyedItem(i)).map((i) => dayOf(i.label, fb.date)).filter((d): d is string => !!d && d >= fb.date)
+      if (grey.length) state.fullStarts = [...new Set([...(state.fullStarts ?? []), ...grey])].slice(-62)
     }
     if (state.plan?.approved && state.plan.booking?.date && !state.sawDate) {
       const days = dayItems(map, state.plan.booking.date)
@@ -3071,6 +3118,15 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
         // (Still other days: the usual refusal, with both sets of days — the question to the person passes.)
         repairNote = `the page shows ${(now ? otherShown(now, bk.date, bk.dateEnd) : null) ?? wrongDays}, the booking's days are ${asked}; the device set them again once and the page doesn't keep them — ask the person with both (ask_user)`
       }
+      // Decision 43 (c): an earliest-free stay that starts later than the window's first day, while the page never showed the
+      // earlier starts unavailable: refused (hard, the days class) — the earlier starts are set first, or the person asked.
+      const late = entering ? null : laterStart(state, map)
+      if (late) {
+        rule(state, "days_earlier")
+        state.log.push({ call, target: target ?? undefined, result: `refused: ${late}` })
+        state.refused = late
+        continue
+      }
       const unset0 = entering ? null : unsetDays(state, map)
       const unset = unset0 && !lastPressPage(map) && dayNote(state, io, "days_unset", unset0) ? null : unset0
       if (unset) {
@@ -3425,6 +3481,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
     }
   }
   if (r.fallback) state.datesNone = [...(state.datesNone ?? []), page].slice(-12)
+  if (r.full.length && DAY_KINDS.has(b.kind)) state.fullStarts = [...new Set([...(state.fullStarts ?? []), ...r.full])].slice(-62)
   // (Round 146's gate, the director: after any change of dates the device made — the address, the controls, the repair,
   // the walk over empty days — it reads the page's controls; a day the page doesn't show set is said not confirmed.)
   if (r.landed && !r.stopped) {
@@ -3451,6 +3508,8 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
       ok = byPress = true
     }
     r = { ...r, line: `${r.line}; ${ok ? `the page shows ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set${byPress ? " (its times, after the device's own press on that day: the page marks no day chosen)" : ""}` : `not confirmed: the page doesn't show ${dayWords(r.landed)}${endNow ? ` to ${dayWords(endNow)}` : ""} set — the booking's step isn't pressed until it does`}` }
+    // (Decision 43 (b): a stay whose dates didn't both land — the page's start and end by name, and how it takes the next day press.)
+    if (DAY_KINDS.has(b.kind) && seen && (!ok || /only the first day/.test(r.line))) r = { ...r, line: `${r.line}; ${heldWords(heldDates(seen, landed))}` }
   }
   if (r.landed) {
     state.sawDate = true

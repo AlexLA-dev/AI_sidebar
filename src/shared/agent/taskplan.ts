@@ -446,7 +446,8 @@ export function buildPlan(raw: RawPlan, ctx: StepContext): TaskPlan {
       // The terms box: that box on this page only (a toggle the plan saw), never any «accept» on the site.
       if (v.reason === "consent" && CONSENT_IN_PLAN && item && TOGGLES.has(item.role)) add({ kind: "consent", reason: "consent", label, ids: [item.id], path })
       else if (v.reason === "consent" && CONSENT_IN_PLAN) addSelf("consent", label)
-      else if (v.reason !== "cookies_accept") addSelf(v.reason, label)
+      // (Decision 44: a cookie layer's choice is never one of the plan's steps.)
+      else if (!v.reason.startsWith("cookies_")) addSelf(v.reason, label)
     }
   }
   if (personal.length) add({ kind: "personal", reason: "personal", label: [...new Set(personal)].join(", "), fields: [...new Set(personal)] })

@@ -1135,6 +1135,7 @@
   "agentSelfSend": "Invialo tu: premi «{0}» quando l’hai letto.",
   "agentSelfAuth": "Accedi tu (Safari può inserire la password). Ti aspetto.",
   "agentSelfConsent": "Spunta «{0}» tu, se sei d’accordo.",
+  "agentSelfCookies": "È la scelta dei cookie del sito. Tocca tu «{0}» se queste impostazioni ti vanno bene.",
   "agentSelfRate": "Recensioni, valutazioni e voti spettano solo a te.",
   "agentSelfOther": "Fallo tu: «{0}».",
   "agentSelfNewTab": "Tocca tu «{0}»: la pagina lo apre in una nuova scheda e solo il tuo tocco può farlo. Proseguo lì.",

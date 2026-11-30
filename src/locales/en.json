@@ -1135,6 +1135,7 @@
   "agentSelfSend": "Send it yourself: press “{0}” when you've read it.",
   "agentSelfAuth": "Sign in yourself (Safari can fill in your password). I'll wait.",
   "agentSelfConsent": "Tick “{0}” yourself if you agree.",
+  "agentSelfCookies": "This is the site's cookie choice. Press “{0}” yourself if those are the settings you want.",
   "agentSelfRate": "Reviews, ratings and votes are yours to give.",
   "agentSelfOther": "Do this yourself: “{0}”.",
   "agentSelfNewTab": "Tap “{0}” yourself: the page opens it in a new tab, and only your own tap can do that. I'll go on there.",

@@ -200,6 +200,31 @@ function dayHeader(el: Element): "expanded" | "collapsed" | null {
   return boxShown(next) ? "expanded" : "collapsed"
 }
 
+// Round 150, from round 149's corpus (a salon marketplace's mobile picker: each time a plain <div> with its own fill, no role,
+// no pointer, a framework's own click handler — the day's times read as none, while the hidden desktop copy held buttons):
+// a short box whose words are one time, drawn as its own box (a fill or a border of its own, or a pointer), in a row of two
+// or more such boxes, not a control nor inside or around one, is a slot control.
+function slotBox(el: Element): boolean {
+  if (el.childElementCount > 3 || NOT_BY_LOOK.test(el.tagName)) return false
+  const raw = el.textContent ?? ""
+  if (raw.length > 30 || !/\d[:h.]\d/.test(raw)) return false
+  const t = squash(raw, 20)
+  if (!t || !TIME_LABEL.test(t) || t.length > 12) return false
+  if (el.parentElement && squash(el.parentElement.textContent, 20) === t) return false
+  if (el.matches(CONTROL) || el.closest(CONTROL) || el.querySelector(CONTROL)) return false
+  const p = el.parentElement
+  if (!p || Array.from(p.children).filter((c) => c !== el && TIME_LABEL.test(squash(c.textContent, 20))).length < 1) return false
+  if (!boxShown(el)) return false
+  const r = el.getBoundingClientRect()
+  if (r.width < 8 || r.height < 8) return false
+  const st = styleOf(el)
+  if (!st) return false
+  const parentBg = styleOf(p)?.backgroundColor
+  const ownBg = !transparent(st.backgroundColor) && st.backgroundColor !== parentBg
+  const border = ["Top", "Right", "Bottom", "Left"].some((x) => parseFloat((st as any)[`border${x}Width`] ?? "0") >= 1 && (st as any)[`border${x}Style`] !== "none")
+  return ownBg || border || st.cursor === "pointer"
+}
+
 function collect(doc: Document): Found[] {
   const out: Found[] = []
   const view = doc.defaultView
@@ -213,7 +238,7 @@ function collect(doc: Document): Found[] {
         else if (dayHeader(el)) {
           dayHeads.set(el, dayHeader(el)!)
           out.push({ el, frame, dx, dy })
-        } else if (pressableByLook(el, dy, height, width)) {
+        } else if (pressableByLook(el, dy, height, width) || slotBox(el)) {
           byLook.add(el)
           lookThisBuild.add(el)
           out.push({ el, frame, dx, dy })
@@ -363,6 +388,11 @@ function monthOfCell(el: Element): string {
   return ""
 }
 
+/** What a control looks like on the page: an input styled away inside its <label> (a custom radio or checkbox) looks like its label. */
+function lookOf(el: Element): Element {
+  return tag(el) === "input" ? el.closest("label") ?? el : el
+}
+
 function ownName(el: Element, role: Role): string {
   const labelled = byIds(el, "aria-labelledby")
   if (labelled) return labelled
@@ -378,6 +408,13 @@ function ownName(el: Element, role: Role): string {
     const type = input.type.toLowerCase()
     if (type === "submit" || type === "button" || type === "reset") return squash(input.value) || squash(input.title) || (type === "submit" ? "Submit" : "")
     if (type === "image") return squash(input.alt) || squash(input.title)
+    // (Round 150, from round 149's corpus: a hotel site's phone code list is radio inputs with role «option» whose country
+    // names sit beside them inside a wrapping <label> — the list read as empty options. An input of any role takes its
+    // label's words, as the browser names it.)
+    if (!field) {
+      const label = labelFor(el)
+      if (label) return label
+    }
   }
   if (!field || role === "checkbox" || role === "radio" || role === "switch") {
     const text = textOf(el)
@@ -849,6 +886,7 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
   const looks: Array<{ item: MapItem; el: Element; group: Element | null; contrast: number }> = []
   const saidUnavailable = new Set<MapItem>()
   const overlays = new Set<Element>()
+  const bannerOf = new Map<MapItem, Element>()
   const seen = new Set<Element>()
   found.forEach((f, order) => {
     const { el } = f
@@ -908,6 +946,7 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
     if (banner) {
       item.where = "dialog"
       overlays.add(banner)
+      bannerOf.set(item, banner)
     } else if (box.top > height) item.where = "below"
     else if (box.bottom < 0) item.where = "above"
     else if (box.width > 0 && (box.right < 0 || box.left > width)) item.side = true
@@ -932,9 +971,9 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
     if (choice && !item.state?.includes("disabled") && unavailableBySaying(el, item.label)) {
       item.state = [...(item.state ?? []), "unavailable"]
       saidUnavailable.add(item)
-    } else if (choice && !item.state?.includes("disabled") && !ariaChosen && unavailableByLook(el, far)) item.state = [...(item.state ?? []), "unavailable"]
+    } else if (choice && !item.state?.includes("disabled") && !ariaChosen && unavailableByLook(lookOf(el), far)) item.state = [...(item.state ?? []), "unavailable"]
     // (Only dates and times — a short label with a number — are compared with their siblings: a nav bar's styling isn't.)
-    if (!far && !item.lock && (role === "button" || role === "option" || role === "radio" || role === "link") && /\d/.test(item.label) && item.label.length <= 30) looks.push({ item, el, group: el.parentElement?.parentElement ?? el.parentElement, contrast: textContrast(el) })
+    if (!far && !item.lock && (role === "button" || role === "option" || role === "radio" || role === "link") && /\d/.test(item.label) && item.label.length <= 30) looks.push({ item, el, group: lookOf(el).parentElement?.parentElement ?? lookOf(el).parentElement, contrast: textContrast(lookOf(el)) })
     items.push(item)
   })
   // Greyed among its own: a control whose text is much fainter than its siblings' (a date strip where the days that
@@ -1007,6 +1046,13 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
   // Forms with a password field the map doesn't show (hidden behind a step) count too.
   for (const [form, f] of forms) {
     if (form.querySelector("input[type=password], [autocomplete~=cc-number], [autocomplete~=one-time-code]")) f.secret = true
+    // (Decision 39 amended: a secret that is a password and nothing else — no card field, no code, none the map locks
+    // for another reason.)
+    if (f.secret) {
+      const other = form.querySelector("[autocomplete~=cc-number], [autocomplete~=cc-csc], [autocomplete~=cc-exp], [autocomplete~=one-time-code]")
+      const lockedOther = items.some((i) => i.form === f.n && i.lock === "secret" && i.type !== "password")
+      if (!other && !lockedOther) f.passwordOnly = true
+    }
   }
 
   // On the screen first; then what a sideways strip keeps out of it (a year of dates), then below and above.
@@ -1022,6 +1068,11 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
   const parts = Math.max(1, Math.ceil(items.length / size))
   const part = Math.min(Math.max(1, opts.part ?? 1), parts)
   const overlayList = [...overlays]
+  // Decision 44: the overlays that are cookie or consent layers — their words say cookies, or consent beside vendors,
+  // partners or legitimate interest — and that hold nothing of the task (no personal field, no day, no time). Their
+  // controls carry layer «consent».
+  const consentLayers = new Set(overlayList.filter((o) => consentLayer(o, items.filter((i) => bannerOf.get(i) === o))))
+  for (const it of items) if (it.where === "dialog" && consentLayers.has(bannerOf.get(it)!)) it.layer = "consent"
   // The outline the model reads (outline.ts); every control it shows is in the map's list too.
   const outline = buildOutline({ doc, items: new Map(items.map((it) => [elements.get(it)!, it] as [Element, MapItem])), overlays: overlayList.slice(0, 2), height, open: opts.openUrl && pagePath(opts.openUrl) !== pagePath(doc.location?.href ?? "") ? [] : opts.open, words: opts.words })
   const chosen = items.slice((part - 1) * size, part * size)
@@ -1053,6 +1104,16 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
     ...(opts.money && asksDeposit(doc) ? { deposit: true } : {}),
     ...(otherFrames(doc).length ? { frames: otherFrames(doc) } : {})
   }
+}
+
+const COOKIE_WORDS = /cookie|куки|çerez|クッキー|쿠키|ملفات تعريف الارتباط|تعريف الارتباط/i
+const CONSENT_WORDS = /consent|einwilligung|consentement|consentimiento|consenso|consentimento|согласи|згод|rıza|onay|同意|동의|đồng ý|موافق/i
+const VENDOR_WORDS = /vendor|partner|anbieter|partenaire|socio|proveedor|fornitor|parceir|iş ortağ|партн|постачальн|パートナー|파트너|合作伙伴|合作夥伴|đối tác|شركاء|legitimate interest|berechtigtes interesse|intérêt légitime|interés legítimo|interesse legittimo|interesse legítimo|meşru menfaat|законн(ый|ого) интерес|正当な利益|정당한 이익|正当利益|lợi ích hợp pháp|المصلحة المشروعة|tracker|traceur/i
+/** Decision 44: a cookie or consent layer, by its words, holding nothing of the task. */
+function consentLayer(o: Element, inside: MapItem[]): boolean {
+  const t = (o.textContent ?? "").slice(0, 4000)
+  if (!(COOKIE_WORDS.test(t) || (CONSENT_WORDS.test(t) && VENDOR_WORDS.test(t)))) return false
+  return !inside.some((i) => i.lock !== undefined || isDateLabel(i.label) || looksLikeSlot(i.label))
 }
 
 // A layer over the page that isn't the task: its meaning (rewards, newsletter, the app, notifications, location), and

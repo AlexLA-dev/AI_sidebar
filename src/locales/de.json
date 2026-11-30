@@ -1135,6 +1135,7 @@
   "agentSelfSend": "Schick es selbst ab: Drück auf „{0}“, wenn du es gelesen hast.",
   "agentSelfAuth": "Melde dich selbst an (Safari kann dein Passwort einsetzen). Ich warte.",
   "agentSelfConsent": "Setz das Häkchen bei „{0}“ selbst, wenn du einverstanden bist.",
+  "agentSelfCookies": "Das ist die Cookie-Auswahl der Seite. Tipp selbst auf „{0}“, wenn du diese Einstellungen willst.",
   "agentSelfRate": "Bewertungen, Sterne und Stimmen gibst nur du ab.",
   "agentSelfOther": "Mach das bitte selbst: „{0}“.",
   "agentSelfNewTab": "Tippe bitte selbst auf „{0}“: Die Seite öffnet das in einem neuen Tab, und das geht nur mit deinem eigenen Tippen. Ich mache dort weiter.",
