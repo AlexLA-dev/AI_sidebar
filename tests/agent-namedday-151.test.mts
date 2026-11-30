@@ -66,3 +66,40 @@ test("45 amended: a booking form whose own line names the asked day, with no dat
     assert.equal(bookingDays(state(), form("")), null, `${lang} no evidence at all`)
   }
 })
+
+// 45 amended, round 151's gate (r151g: a stay list's «Reserve» after set_dates landed 4–6 Dec and the dialog's Apply, and
+// a salon's plain strip after the model's own press on «Пт 4 дек», both refused with nothing on the page against the day):
+// the booking's press is refused only on evidence against — another day set or named, a date field unset or set to another
+// day; the device's set or the task's own press on the asked day, with nothing against it, stands. Four scripts.
+test("45 amended: nothing against the asked day and the task's own set or press on it — the press goes (four scripts)", async () => {
+  const { dayAgainst, dayFor } = await import("../src/shared/agent/runner.ts")
+  const stayPlan = { approved: true, booking: { kind: "stay", date: "2026-12-04", dateEnd: "2026-12-06" } }
+  const lists: Array<[string, string, string, string]> = [
+    ["en", "Check-in", "L7 Hongdae · 4–6 · €104", "Reserve"],
+    ["ko", "체크인", "L7 홍대 · 4–6 · €104", "예약하기"],
+    ["ja", "チェックイン", "L7 弘大 · 4–6 · €104", "予約する"],
+    ["ru", "Заезд", "L7 Хондэ · 4–6 · €104", "Забронировать"]
+  ]
+  for (const [lang, open, row, reserve] of lists) {
+    const map = page([{ label: open }, { label: reserve }], row)
+    const st = state({ plan: stayPlan, stay: { in: "2026-12-04", out: "2026-12-06" } })
+    assert.equal(dayAgainst(st, map), false, `${lang} a picker's opener holds nothing against`)
+    assert.equal(dayFor(st), true, `${lang} the device's set`)
+    assert.equal(dayFor(state({ plan: stayPlan, stay: { in: "2026-12-04", out: "2026-12-06" }, daysOff: true })), false, `${lang} the model's own other day since`)
+    assert.equal(dayFor(state({ plan: stayPlan, stay: { in: "2026-12-05", out: "2026-12-07" } })), false, `${lang} other nights`)
+    assert.equal(dayFor(state({ plan: stayPlan })), false, `${lang} no evidence`)
+  }
+  const strips: Array<[string, string, string]> = [["ru", "Пт 4 дек", "Сб 5 дек"], ["en", "Fri 4 Dec", "Sat 5 Dec"], ["ja", "12月4日(金)", "12月5日(土)"], ["ar", "الجمعة 4 ديسمبر", "السبت 5 ديسمبر"]]
+  const salon = { approved: true, booking: { kind: "appointment", date: "2026-12-04", from: "18:30", until: "18:30", at: "18:30" } }
+  for (const [lang, fri, sat] of strips) {
+    const map = page([{ label: fri }, { label: sat }, { label: "18:30" }])
+    assert.equal(dayAgainst(state({ plan: salon, picked: { date: "2026-12-04" } }), map), false, `${lang} an unmarked strip`)
+    assert.equal(dayFor(state({ plan: salon, picked: { date: "2026-12-04" } })), true, `${lang} the task's own press on the day`)
+    assert.equal(dayFor(state({ plan: salon, picked: { date: "2026-12-05" } })), false, `${lang} a press on another day`)
+    // Evidence against: another day marked, a date field empty or set to another day.
+    assert.equal(dayAgainst(state({ plan: salon }), page([{ label: fri }, { label: sat, state: ["pressed"] }])), true, `${lang} another day marked`)
+    assert.equal(dayAgainst(state({ plan: salon }), page([{ role: "textbox", type: "date", label: "Date", value: "" }])), true, `${lang} a date field unset`)
+    assert.equal(dayAgainst(state({ plan: salon }), page([{ role: "textbox", type: "date", label: "Date", value: "2026-12-05" }])), true, `${lang} a date field on another day`)
+    assert.equal(dayAgainst(state({ plan: salon }), page([{ role: "textbox", type: "date", label: "Date", value: "2026-12-04" }])), false, `${lang} a date field on the day`)
+  }
+})

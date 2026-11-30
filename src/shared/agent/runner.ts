@@ -183,6 +183,8 @@ export interface AgentState {
   // A stay's or a rental's days as set_dates set them (its first day, and its last when known): pressing either by hand
   // afterwards is never refused (round 141: a stays site's last day refused as «before the asked day» and «pressed already»).
   stay?: { in: string; out?: string }
+  /** Decision 45 amended: the model's own date action named another day than the device set — the device's set no longer stands. */
+  daysOff?: boolean
   // Decision 43 (c): the starts of an earliest-free stay the page showed unavailable (greyed, or found full by set_dates).
   fullStarts?: string[]
   // Decision 46: a personal detail went in (a fill, or typing into a field of the person's).
@@ -1485,11 +1487,36 @@ export function bookingDays(state: AgentState, map: PageMap): { date: string; da
   // control, as amended.)
   // (Decision 45, round 151: never for a request that names its day — round 150's W took the 9th, the day the model picked,
   // for a request that named the 8th.)
-  if (!namedDay(state) && state.picked?.date && pageShowsDay(state, map, state.picked.date)) return { date: state.picked.date }
+  // (Decision 45: on a named day only the asked day itself — the 9th picked for a named 8th never counts.)
+  if (state.picked?.date && (!namedDay(state) || state.picked.date === b.date) && pageShowsDay(state, map, state.picked.date)) return { date: state.picked.date }
   // (Decision 45 amended, round 151's gate: a booking form whose own line names the day — «Table for 2 · Fri 4 Dec 2026 ·
   // 19:00» — with no date control on the page holds it, when it names no other day. Refused only on evidence against.)
   if (!b.dateEnd && textHoldsDay(map, b.date)) return { date: b.date }
   return null
+}
+
+/** Decision 45 amended: evidence on the page against the booking's day — another day set or named, or a date control unset
+ *  or set to another day. */
+export function dayAgainst(state: AgentState, map: PageMap): boolean {
+  const b = state.plan?.booking
+  if (!b?.date) return false
+  if (otherShown(map, b.date, b.dateEnd) || otherDaySet(map, b.date) || detailsOtherDay(map, b.date)) return true
+  // A date field — one that holds a value — unset, or set to another day. A strip of day buttons none of which is marked,
+  // or a button that opens a picker, holds nothing either way: it isn't evidence against.
+  const fields = map.items.filter((i) => i.type === "date" || ((i.role === "textbox" || i.role === "combobox") && (isDateLabel(i.label) || /\b(date|dates|check-?in|check-?out)\b/i.test(i.label))))
+  return fields.some((f) => {
+    const v = String(f.value ?? "").trim()
+    if (!v) return true
+    const d = dayOf(v, b.date)
+    return !!d && d !== b.date && d !== b.dateEnd
+  })
+}
+/** Decision 45 amended: evidence in the task for the booking's day — the task's own day press, or set_dates landing on it. */
+export function dayFor(state: AgentState): boolean {
+  const b = state.plan?.booking
+  if (!b?.date || state.daysOff) return false
+  if (b.dateEnd) return state.stay?.in === b.date && (!state.stay.out || state.stay.out === b.dateEnd)
+  return state.picked?.date === b.date || state.dayByPress === b.date || state.stay?.in === b.date
 }
 
 /** Decision 45 amended: a page with no date control whose own text — its form, summary or heading, as the outline gives
@@ -3044,6 +3071,14 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // (Decision 25–26, amended: a date action of the model's own — a day control pressed, a date field typed — ends what
     // the device's last day press stood for.)
     if (state.dayByPress && seenItem && (call.tool === "click" || call.tool === "type" || call.tool === "select") && (seenItem.type === "date" || isDateLabel(seenItem.label))) state.dayByPress = undefined
+    // (Decision 45 amended: a day control or date field the model set to a day other than the device's own set — the
+    // device's set no longer stands as evidence for the asked day.)
+    const askedDay = state.plan?.booking?.date
+    if (askedDay && seenItem && (call.tool === "click" || call.tool === "type" || call.tool === "select")) {
+      const said = call.tool === "type" ? dayOf(String((call as { text?: string }).text ?? ""), askedDay) : call.tool === "select" ? dayOf(String((call as { option?: string }).option ?? ""), askedDay) ?? dayOfOnPage(map, seenItem.label, askedDay) : dayOfOnPage(map, seenItem.label, askedDay)
+      const own = [state.stay?.in, state.stay?.out, state.picked?.date, state.dayByPress].filter(Boolean)
+      if (said && !own.includes(said)) state.daysOff = true
+    }
     const device = classify(call, { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped })
     let verdict = stricter(reply.verdict, device)
     // (Decision 19g: a service row that isn't the plan's named service, which no answer of the person names: a card —
@@ -3224,7 +3259,11 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       }
       const unset0 = entering ? null : unsetDays(state, map)
       // (Decision 45: decision 21's note stays for the steps on the way, never for the booking's press on a named day.)
-      const unset = unset0 && !namedDay(state) && !lastPressPage(map) && dayNote(state, io, "days_unset", unset0) ? null : unset0
+      // (Decision 45 amended: on a named day the press is refused only on evidence against the asked day — another day set
+      // or named, a date control unset or set to another day; the task's own press or set_dates on the asked day, with
+      // nothing against it, lets it go; no evidence of any kind: refused once, so the person is asked.)
+      const named = namedDay(state)
+      const unset = unset0 && (named ? !dayAgainst(state, map) && dayFor(state) : !lastPressPage(map) && dayNote(state, io, "days_unset", unset0)) ? null : unset0
       if (unset) {
         rule(state, "days_unset")
         state.log.push({ call, target: target ?? undefined, result: `refused: ${unset}${repairNote ? `; ${repairNote}` : ""}` })
@@ -3608,6 +3647,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
     if (DAY_KINDS.has(b.kind) && seen && (!ok || /only the first day/.test(r.line))) r = { ...r, line: `${r.line}; ${heldWords(heldDates(seen, landed))}` }
   }
   if (r.landed) {
+    state.daysOff = false
     state.sawDate = true
     state.picked = { date: r.landed }
     if (DAY_KINDS.has(b.kind)) state.stay = { in: r.landed, ...(nights ? { out: addDays(r.landed, nights) } : {}) }
