@@ -66,6 +66,8 @@ export function sanitizeMap(raw: unknown): PageMap | null {
     if (typeof i.type === "string") item.type = i.type.slice(0, 20)
     if (typeof i.auto === "string") item.auto = i.auto.slice(0, 40)
     if (i.where === "dialog" || i.where === "below" || i.where === "above") item.where = i.where
+    // (Decision 44, round 150: a control inside a cookie or consent layer — the server classes it as the device does.)
+    if (i.layer === "consent") item.layer = "consent"
     if (typeof i.form === "number" && i.form >= 0 && i.form < 100) item.form = Math.floor(i.form)
     if (typeof i.href === "string") item.href = i.href.slice(0, 160)
     if (typeof i.hint === "string" && i.hint.trim()) item.hint = i.hint.replace(/[[\]"\n]/g, "").slice(0, 40)
@@ -76,7 +78,7 @@ export function sanitizeMap(raw: unknown): PageMap | null {
     if (!f || typeof f !== "object") return []
     const x = f as Record<string, unknown>
     if (typeof x.n !== "number") return []
-    return [{ n: Math.floor(x.n), ...(typeof x.otherSite === "string" ? { otherSite: x.otherSite.slice(0, 120) } : {}), ...(x.secret === true ? { secret: true } : {}), ...(x.fillable === true ? { fillable: true } : {}) }]
+    return [{ n: Math.floor(x.n), ...(typeof x.otherSite === "string" ? { otherSite: x.otherSite.slice(0, 120) } : {}), ...(x.secret === true ? { secret: true } : {}), ...(x.passwordOnly === true ? { passwordOnly: true } : {}), ...(x.fillable === true ? { fillable: true } : {}) }]
   })
   const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : d)
   return {
