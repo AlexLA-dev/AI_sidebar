@@ -426,6 +426,14 @@ export function heldDates(map: PageMap, near: string): HeldDates {
     const isEnd = RANGE_END.test(words) && !RANGE_START.test(words)
     if (!isStart && !isEnd) continue
     if (i.label.length > 60) continue
+    // (Round 151's gate r151k: an opener labelled with its start word and the whole stay — «Заезд · 4–6 дек.», «Check-in ·
+    // 4–6 Dec» — holds both ends; read only its first day, it said «check-out not set».)
+    const both = isStart && !i.value ? daysInText(bare(i.label), near).sort() : []
+    if (both.length === 2 && both[0] < both[1]) {
+      out.start ??= both[0]
+      out.end ??= both[1]
+      continue
+    }
     const day = (i.value ? dayIn(i.value) : null) ?? dayIn(i.label)
     if (isStart && day && !out.start) out.start = day
     if (isEnd) {

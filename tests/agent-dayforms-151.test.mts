@@ -61,3 +61,12 @@ test("a deadline's day isn't a second booking day: the summary line holds the as
     assert.equal(textHoldsDay(page([], `${summary}\n${other}`), "2026-12-01"), false, `${summary} two days`)
   }
 })
+
+test("an opener labelled with its start word and the whole stay holds both ends (four scripts)", () => {
+  for (const label of ["Заезд · 4–6 дек.", "Check-in · 4–6 Dec", "체크인 · 12월 4일–6일", "チェックイン · 12月4日〜6日"]) {
+    const h = heldDates(page([{ label }]), "2026-12-04")
+    assert.deepEqual([h.start, h.end, h.endOpen], ["2026-12-04", "2026-12-06", undefined], label)
+  }
+  // One day under the start word stays the start alone.
+  assert.deepEqual(heldDates(page([{ label: "Check-in, 4 Dec 2026" }, { label: "Check-out" }]), "2026-12-04").start, "2026-12-04")
+})
