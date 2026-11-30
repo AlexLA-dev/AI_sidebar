@@ -3242,6 +3242,9 @@
  "agentSelfConsent": {
   "message": "Nếu đồng ý, bạn hãy tự đánh dấu “{0}”."
  },
+ "agentSelfCookies": {
+  "message": "Đây là lựa chọn cookie của trang. Nếu bạn muốn các cài đặt này, hãy tự nhấn “{0}”."
+ },
  "agentSelfRate": {
   "message": "Đánh giá, chấm điểm và bình chọn là việc của riêng bạn."
  },

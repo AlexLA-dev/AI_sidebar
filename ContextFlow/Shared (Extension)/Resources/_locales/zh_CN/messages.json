@@ -3242,6 +3242,9 @@
  "agentSelfConsent": {
   "message": "如果同意，请自己勾选“{0}”。"
  },
+ "agentSelfCookies": {
+  "message": "这是网站的 Cookie 选择。如果你想要这些设置，请自己点按“{0}”。"
+ },
  "agentSelfRate": {
   "message": "评价、评分和投票，要由你自己来。"
  },

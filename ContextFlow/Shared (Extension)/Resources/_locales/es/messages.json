@@ -3242,6 +3242,9 @@
  "agentSelfConsent": {
   "message": "Marca «{0}» tú si estás de acuerdo."
  },
+ "agentSelfCookies": {
+  "message": "Es la elección de cookies del sitio. Pulsa «{0}» tú mismo si quieres esa configuración."
+ },
  "agentSelfRate": {
   "message": "Las reseñas, valoraciones y votos son cosa tuya."
  },
