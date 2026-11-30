@@ -193,7 +193,12 @@ export function dayWords(iso: string): string {
  *  (YYYY-MM-DD); null when the label has no month (a calendar's bare «28»). */
 export function dayOf(label: string, near: string): string | null {
   const ref = /^(\d{4})-(\d{2})-(\d{2})$/.exec(near)
-  if (!ref || label.length > 60 || looksLikeSlot(label)) return null
+  if (!ref || label.length > 60) return null
+  // (Round 150's real run, a salon site's strip: «mar 08 2026-12-08» — Italian «mar» is Tuesday, and read as March it put the
+  // asked day in March, so the run moved to the 9th. A whole ISO date in the label is the label's day.)
+  const iso = /(?<!\d)(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d)/.exec(label)
+  if (iso) return iso[0]
+  if (looksLikeSlot(label)) return null
   let month = -1
   let day = 0
   const dotted = DOTTED.exec(label)
