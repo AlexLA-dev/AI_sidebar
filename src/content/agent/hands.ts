@@ -246,12 +246,18 @@ async function dial(el: Element, call: ToolCall): Promise<StepResult> {
   const doc = el.ownerDocument
   const codes = call.codes ?? []
   const names = call.names ?? []
-  const text = (o: Element) => ((o as HTMLElement).innerText ?? o.textContent ?? "").replace(/\s+/g, " ").trim()
+  // (Round 150: an option that is an input styled away inside its <label> — a hotel site's phone code list — is named by its
+  // label, as the map names it; its own text is empty.)
+  const text = (o: Element) => ((o as HTMLElement).innerText ?? o.textContent ?? "").replace(/\s+/g, " ").trim() || nameOf(o, roleOf(o) ?? "option")
+  const attrs = (o: Element) => ({
+    code: o.getAttribute("data-dial-code") ?? o.getAttribute("data-dialcode") ?? o.getAttribute("data-calling-code") ?? undefined,
+    iso: o.getAttribute("data-iso2") ?? o.getAttribute("data-iso") ?? o.getAttribute("data-country-code") ?? o.getAttribute("data-country") ?? o.getAttribute("data-region") ?? undefined
+  })
   if (tag(el) === "select") {
     const select = el as HTMLSelectElement
     const opts = Array.from(select.options)
     const selected = select.selectedOptions[0] ? text(select.selectedOptions[0]) : undefined
-    const pick = chooseDial(opts.map((o) => ({ label: text(o), value: o.value })), selected, codes[0] ?? "", names, call.keep === true, [...(call.avoid ?? []), ...(call.option ? [call.option] : [])])
+    const pick = chooseDial(opts.map((o) => ({ label: text(o), value: o.value, ...attrs(o) })), selected, codes[0] ?? "", names, call.keep === true, [...(call.avoid ?? []), ...(call.option ? [call.option] : [])])
     if (!pick) return { ok: false, note: "no option carries the number's code" }
     const r = pick.chosen === selected ? { ok: true, note: `kept "${pick.chosen.slice(0, 60)}"` } as StepResult : await choose(el, pick.chosen)
     return { ...r, data: JSON.stringify(pick) }
@@ -261,7 +267,7 @@ async function dial(el: Element, call: ToolCall): Promise<StepResult> {
     const owned = el.getAttribute("aria-controls") || el.getAttribute("aria-owns")
     const box = (owned && doc.getElementById(owned)) || (el.matches("[role=listbox]") ? el : null)
     const scope: ParentNode = box ?? doc
-    return Array.from(scope.querySelectorAll("[role=option], [role=menuitem], [role=menuitemradio]")).filter((o) => (o as HTMLElement).offsetParent !== null || !!box)
+    return Array.from(scope.querySelectorAll("[role=option], [role=menuitem], [role=menuitemradio]")).filter((o) => ((o.tagName === "INPUT" ? o.closest("label") ?? o : o) as HTMLElement).offsetParent !== null || !!box)
   }
   if (el.getAttribute("aria-expanded") !== "true" && !el.matches("[role=listbox]")) {
     press(el)
@@ -275,7 +281,7 @@ async function dial(el: Element, call: ToolCall): Promise<StepResult> {
     await stepSettle(300, 1500)
   }
   const opts = listOf()
-  const pick = chooseDial(opts.map((o) => ({ label: text(o), value: o.getAttribute("data-value") ?? o.getAttribute("value") ?? undefined })), undefined, codes[0] ?? "", names, false, [...(call.avoid ?? []), ...(call.option ? [call.option] : [])])
+  const pick = chooseDial(opts.map((o) => ({ label: text(o), value: o.getAttribute("data-value") ?? o.getAttribute("value") ?? undefined, ...attrs(o) })), undefined, codes[0] ?? "", names, false, [...(call.avoid ?? []), ...(call.option ? [call.option] : [])])
   const match = pick ? opts.find((o) => text(o) === pick.chosen) : undefined
   if (!pick || !match) {
     if (el.getAttribute("aria-expanded") === "true") press(el)

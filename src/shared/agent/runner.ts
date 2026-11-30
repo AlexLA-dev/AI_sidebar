@@ -185,6 +185,8 @@ export interface AgentState {
   stay?: { in: string; out?: string }
   // Decision 43 (c): the starts of an earliest-free stay the page showed unavailable (greyed, or found full by set_dates).
   fullStarts?: string[]
+  // Round 150: the dial control matched no option for the person's number — said once.
+  dialMissSaid?: boolean
   // Decision 24: the price limit's question was asked (the page showed no amount of its basis), and how many answers
   // the person had given when the press was refused (an answer after it approves the press).
   limitAsked?: boolean
@@ -513,7 +515,15 @@ async function phoneFirst(state: AgentState, io: RunnerIO, call: ToolCall, typed
     const codes = codesOf(text)
     const r = await io.act({ tool: "dial", id: dial.id, codes: [internationalDigits(text)!], names: dialNames(codes, deviceRegion(), map.lang), keep: !touched, avoid: state.dialRefused ?? [], why: "", expect: { label: dial.label, role: dial.role } }).catch(() => null)
     const pick = r?.ok && r.data ? (JSON.parse(r.data) as DialChoice) : null
-    if (!pick) return null
+    if (!pick) {
+      // (Round 150, from round 149's corpus: the dial control's options unread, the whole number then typed into a field for
+      // the national part only, refused twice with nothing said. The device says it once; the person is asked, as before.)
+      if (!state.dialMissSaid) {
+        state.dialMissSaid = true
+        state.noteNext = `the country code control «${dial.label.slice(0, 40)}»${dial.value ? ` (now ${dial.value.slice(0, 20)})` : ""} has no option the device could match to the calling code of the person's saved number: the number can't go in with another country — ask the person (ask_user) with what the control shows`
+      }
+      return null
+    }
     const national = nationalPart(text, pick.code)
     state.dialTouched = [...new Set([...(state.dialTouched ?? []), dial.id])]
     state.phoneDial = { dialId: dial.id, dialLabel: dial.label, dialRole: dial.role, fieldId: field.id, others: pick.others, national, code: pick.code, digits: internationalDigits(text)! }

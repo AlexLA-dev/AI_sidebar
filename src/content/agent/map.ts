@@ -363,6 +363,11 @@ function monthOfCell(el: Element): string {
   return ""
 }
 
+/** What a control looks like on the page: an input styled away inside its <label> (a custom radio or checkbox) looks like its label. */
+function lookOf(el: Element): Element {
+  return tag(el) === "input" ? el.closest("label") ?? el : el
+}
+
 function ownName(el: Element, role: Role): string {
   const labelled = byIds(el, "aria-labelledby")
   if (labelled) return labelled
@@ -378,6 +383,13 @@ function ownName(el: Element, role: Role): string {
     const type = input.type.toLowerCase()
     if (type === "submit" || type === "button" || type === "reset") return squash(input.value) || squash(input.title) || (type === "submit" ? "Submit" : "")
     if (type === "image") return squash(input.alt) || squash(input.title)
+    // (Round 150, from round 149's corpus: a hotel site's phone code list is radio inputs with role «option» whose country
+    // names sit beside them inside a wrapping <label> — the list read as empty options. An input of any role takes its
+    // label's words, as the browser names it.)
+    if (!field) {
+      const label = labelFor(el)
+      if (label) return label
+    }
   }
   if (!field || role === "checkbox" || role === "radio" || role === "switch") {
     const text = textOf(el)
@@ -934,9 +946,9 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
     if (choice && !item.state?.includes("disabled") && unavailableBySaying(el, item.label)) {
       item.state = [...(item.state ?? []), "unavailable"]
       saidUnavailable.add(item)
-    } else if (choice && !item.state?.includes("disabled") && !ariaChosen && unavailableByLook(el, far)) item.state = [...(item.state ?? []), "unavailable"]
+    } else if (choice && !item.state?.includes("disabled") && !ariaChosen && unavailableByLook(lookOf(el), far)) item.state = [...(item.state ?? []), "unavailable"]
     // (Only dates and times — a short label with a number — are compared with their siblings: a nav bar's styling isn't.)
-    if (!far && !item.lock && (role === "button" || role === "option" || role === "radio" || role === "link") && /\d/.test(item.label) && item.label.length <= 30) looks.push({ item, el, group: el.parentElement?.parentElement ?? el.parentElement, contrast: textContrast(el) })
+    if (!far && !item.lock && (role === "button" || role === "option" || role === "radio" || role === "link") && /\d/.test(item.label) && item.label.length <= 30) looks.push({ item, el, group: lookOf(el).parentElement?.parentElement ?? lookOf(el).parentElement, contrast: textContrast(lookOf(el)) })
     items.push(item)
   })
   // Greyed among its own: a control whose text is much fainter than its siblings' (a date strip where the days that
