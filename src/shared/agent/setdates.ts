@@ -100,7 +100,18 @@ const short = (iso: string) => dayWords(iso).replace(/^\w+,\s*/, "").replace(/\s
 /** The day's own control on the page now (a choice, not greyed first), or null. */
 /** Decision 38 (b): a date context on the page — a strip or grid of four or more day controls. */
 function dateContext(map: PageMap): boolean {
-  return map.items.filter((i) => CHOICE_ROLES.has(i.role) && (pureDateLabel(i.label) || bareDayLabel(i.label))).length >= 4
+  const days = map.items.filter((i) => CHOICE_ROLES.has(i.role) && (pureDateLabel(i.label) || bareDayLabel(i.label)))
+  if (days.length < 4) return false
+  // (Round 151's replay, the frames that had crashed it: a bus's seat map — seats «1» … «41» as links — read as a calendar,
+  // and set_dates would have pressed seat 4 for 4 Dec. Bare numbers make a date context only as a month does: none past
+  // 31, a run of at least seven days in a row, and a month named on the page; labels of a date's own words always do.)
+  if (days.filter((i) => pureDateLabel(i.label)).length >= 4) return true
+  const nums = map.items.filter((i) => CHOICE_ROLES.has(i.role) && /^\s*\d{1,3}\s*$/.test(i.label)).map((i) => Number(i.label))
+  if (nums.some((n) => n > 31)) return false
+  const set = new Set(nums)
+  let run = 0
+  for (let d = 1, cur = 0; d <= 31; d++) { cur = set.has(d) ? cur + 1 : 0; run = Math.max(run, cur) }
+  return run >= 7 && monthShown(map) >= 0
 }
 
 function dayControl(map: PageMap, iso: string): MapItem | null {
