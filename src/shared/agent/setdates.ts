@@ -78,10 +78,13 @@ const VALID_UNTIL = /(valid (until|till|through)|expires?|gültig bis|válid[oa]
 function openerLabel(i: MapItem): boolean {
   if (VALID_UNTIL.test(i.label)) return false
   if (pureDateLabel(i.label)) return true
-  if (!OPENS.test(i.label)) return false
+  // (Words a page's spans run together — «Select datesMon 30 Nov — Wed 2 Dec», the replay's stay list — are read apart at a
+  // lowercase-to-capital step.)
+  const label = i.label.replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
+  if (!OPENS.test(label)) return false
   if (i.role === "textbox" || i.role === "combobox") return true
-  if ((i.label.match(OPENS_ALL) ?? []).length >= 2) return true
-  const words = i.label.split(/[\s,;:·•|–—/()（）[\]]+/u).filter((t) => /\p{L}/u.test(t) && monthIn(t) < 0 && !weekdayIn(t))
+  if ((label.match(OPENS_ALL) ?? []).length >= 2) return true
+  const words = label.split(/[\s,;:·•|–—/()（）[\]]+/u).filter((t) => /\p{L}/u.test(t) && monthIn(t) < 0 && !weekdayIn(t))
   return words.length <= 3
 }
 // A page saying the day is full or has nothing free, in the panel's languages.

@@ -36,6 +36,8 @@ test("38 (replay): the openers the round's real pages used still open (four scri
   for (const [lang, label] of Object.entries(pages)) assert.deepEqual(await run([b(label)]), [label], lang)
   assert.deepEqual(await run([b("Añade tus fechas")]), ["Añade tus fechas"])
   assert.deepEqual(await run([b("Datum", "textbox")]), ["Datum"])
+  // (Spans run together: «Select datesMon 30 Nov — Wed 2 Dec», a stay list's own opener.)
+  assert.deepEqual(await run([b("Select datesMon 30 Nov — Wed 2 Dec")]), ["Select datesMon 30 Nov — Wed 2 Dec"])
 })
 
 test("38 (replay): a range chip whose first day is today or later is a day like any other", async () => {
