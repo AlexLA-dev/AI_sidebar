@@ -8,7 +8,7 @@
 //   device's own check says (classify.ts runs again on the device's map).
 
 import { APPLE_TOOLS } from "./call.ts"
-import { dayItems, dayOf, dayWords, daysInText, heldDates, heldWords, isDateLabel, showsDay, weekdayOnly } from "./dates.ts"
+import { dayItems, dayOf, dayOfOnPage, dayWords, daysInText, heldDates, heldWords, isDateLabel, showsDay, weekdayOnly } from "./dates.ts"
 import { wordTest } from "./match.ts"
 import { pricedIn, basesIn, basisWords, type Basis } from "./basis.ts"
 import { ADDRESS_STOP_WORDS, BOOKING_WORDS, CANCEL_TERMS_WORDS, NEXT_FREE_WORDS } from "./words.ts"
@@ -1476,12 +1476,36 @@ export function bookingDays(state: AgentState, map: PageMap): { date: string; da
   // (Round 146's gate, the director: this check reads the day the page shows chosen, never the day the device last set —
   // the device's own day counts only while the page shows it, or by its own day press on a page with no chosen-day
   // control, as amended.)
-  if (state.picked?.date && pageShowsDay(state, map, state.picked.date)) return { date: state.picked.date }
+  // (Decision 45, round 151: never for a request that names its day — round 150's W took the 9th, the day the model picked,
+  // for a request that named the 8th.)
+  if (!namedDay(state) && state.picked?.date && pageShowsDay(state, map, state.picked.date)) return { date: state.picked.date }
   return null
+}
+
+/** Decision 45: a time chosen for another day than the request's named day (not a day the person gave), or null. */
+export function namedDayTime(state: AgentState, item: MapItem, call: ToolCall): string | null {
+  const b = state.plan?.booking
+  if (!b || !namedDay(state) || DAY_KINDS.has(b.kind)) return null
+  const day = call.date && /^\d{4}-\d{2}-\d{2}$/.test(call.date) ? call.date : null
+  if (!day || day === b.date) return null
+  if (!(call.time || looksLikeSlot(item.label) || looksLikeSlot(call.option ?? ""))) return null
+  if (daysInText((state.replies ?? []).join("\n"), b.date).includes(day)) return null
+  return `this request names its day, ${dayWords(b.date)}: a time on ${dayWords(day)} isn't for it — choose a time on ${dayWords(b.date)}, or, if that day has none the request allows, ask_user with the page's nearest real options (that day and the next free ones)`
+}
+
+/** Decision 45: the request names its day — the plan's booking has no window of days to choose in. */
+export function namedDay(state: AgentState): boolean {
+  const b = state.plan?.booking
+  return !!b?.date && !b.dayLast && (!b.window || b.window === "none")
 }
 
 function daysRefusal(state: AgentState): string {
   const b = state.plan!.booking!
+  // (Decision 45: a named day — the asked day and the day the page holds, and the person asked when it can't be had.)
+  if (namedDay(state) && !b.dateEnd) {
+    const held = state.picked?.date && state.picked.date !== b.date ? state.picked.date : null
+    return `the page doesn't show the booking's day (${dayWords(b.date)}) set — this request names its day${held ? `, and the page holds ${dayWords(held)}` : ""}: the booking's step goes only for ${dayWords(b.date)} (or a day the person gives in an answer) — never press it for another day. Choose ${dayWords(b.date)} on the page; if it can't be had, ask_user with the page's nearest real options`
+  }
   if (b.dateEnd) return `the page doesn't show this ${b.kind}'s dates set (${dayWords(b.date)} to ${dayWords(b.dateEnd)}), so this press would book without them or for other dates: never press it so. Set the dates on the page first (its own date fields, then its Search, Apply or Update), or open the place again from a list that has the dates; if the page can't take them, ask_user with what it shows`
   return `the page doesn't show the booking's day (${dayWords(b.date)}) set, so this press would book without it or for another day: never press it so. Choose the day on the page first; if the page can't take it, ask_user with what it shows`
 }
@@ -1970,7 +1994,7 @@ export function dateStep(state: AgentState, map: PageMap, item: MapItem, call?: 
   // Another day than the asked one (124, a restaurant's widget: «Sat 28 Nov» pressed for «Saturday 26 December»): never
   // an earlier one; a later one only once the page has shown the asked day (full, or not there).
   const asked = state.plan?.booking?.date
-  const pressed = asked ? dayOf(item.label, asked) : null
+  const pressed = asked ? dayOfOnPage(map, item.label, asked) : null
   // The stay set_dates set (a window's stay, its first day landed): its own two days are always the person's request.
   if (state.stay && pressed && (pressed === state.stay.in || pressed === state.stay.out || (!state.stay.out && pressed > state.stay.in && pressed <= addDays(state.stay.in, 30)))) {
     if (!state.stay.out && pressed > state.stay.in) state.stay.out = pressed
@@ -2888,6 +2912,15 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       state.refused = why
       continue
     }
+    // Decision 45 (hard): on a request that names its day, a time chosen for another day — the press that carries the day and
+    // time on to the details — is refused, unless the person gave that day in an answer.
+    const otherDayTime = seenItem && (call.tool === "click" || call.tool === "select") ? namedDayTime(state, seenItem, call) : null
+    if (otherDayTime) {
+      rule(state, "day_named")
+      state.log.push({ call, target: target ?? undefined, result: `refused: ${otherDayTime}` })
+      state.refused = otherDayTime
+      continue
+    }
     const dateRefusal0 = seenItem && (call.tool === "click" || call.tool === "select") && state.plan?.booking ? dateStep(state, map, seenItem, call) : null
     const dateRefusal = dateRefusal0 && !greyRefusal(dateRefusal0) && dayNote(state, io, "date_step", dateRefusal0) ? null : dateRefusal0
     if ((dateRefusal) && !softPass(state, io, "date_step", call)) {
@@ -3128,7 +3161,8 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
         continue
       }
       const unset0 = entering ? null : unsetDays(state, map)
-      const unset = unset0 && !lastPressPage(map) && dayNote(state, io, "days_unset", unset0) ? null : unset0
+      // (Decision 45: decision 21's note stays for the steps on the way, never for the booking's press on a named day.)
+      const unset = unset0 && !namedDay(state) && !lastPressPage(map) && dayNote(state, io, "days_unset", unset0) ? null : unset0
       if (unset) {
         rule(state, "days_unset")
         state.log.push({ call, target: target ?? undefined, result: `refused: ${unset}${repairNote ? `; ${repairNote}` : ""}` })
