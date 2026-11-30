@@ -10,6 +10,7 @@ import { clip, ipSubject, isUuid, json, preflight, readJson } from "../shared/ht
 import { agentDaily, evalAccess, hasPro, resolveAccess, stepCap, type Access } from "../shared/plan.mts"
 import { requestLanguage } from "../../src/shared/agent/lang.ts"
 import { hostOf } from "../../src/shared/agent/sites.ts"
+import { hardAgain, hardDone, hardPlan } from "../shared/hard.mts"
 
 /**
  * POST /api/v2/act — the agent's next step (2.7.1, «Сделай на этой странице»; Pro and Ultra). The device sends the
@@ -109,12 +110,18 @@ export default async (req: Request, context: Context): Promise<Response> => {
   // Measuring on a deploy preview (signed requests only): the driver may be named, to compare the models.
   const effort = measuring && (body.effort === "low" || body.effort === "medium" || body.effort === "high") ? (body.effort as "low" | "medium" | "high") : undefined
   const named = measuring && typeof body.model === "string" && (body.model === a.model || body.model === a.strongModel) ? body.model : null
-  const model = named ?? (strong ? a.strongModel : a.model)
+  // Decision 48: the stronger model at a hard moment — at step 20, and before a question on a flexible request; once
+  // each, two a task at most (the device keeps which ones went: task.hard). A measuring request may switch it off or on.
+  const hardOn = measuring && (body.hardStep === "off" || body.hardStep === "on") ? body.hardStep === "on" : a.hardStep
+  const done = hardDone(task.hard)
+  const { step20, room: hardRoom } = hardPlan({ on: hardOn, named: !!named, strong, step, done })
+  const model = named ?? (strong || step20 ? a.strongModel : a.model)
   const started = Date.now()
   const lang = requestLanguage(request, clip(task.lang, 12) || "en")
   const planning = task.phase === "plan" && step === 0
   const input = { request, lang, map, log, refused: clip(body.refused, 300) || undefined, data: clip(body.data, MAX_DATA_CHARS) || undefined, keys: savedKeys(body.keys), now: clip(task.now, 60) || undefined, device: deviceLine(task.device), plan: clip(task.plan, 2000) || undefined, rules: clip(task.rules, 600) || undefined, calendar: calendarLine(task.calendar), playbook: clip(task.playbook, 900) || undefined, venues: clip(task.venues, 1200) || undefined, subject: clip(task.subject, 200) || undefined, ...(task.noDates === true ? { noDates: true } : {}), ...(task.phase === "plan" && step === 0 ? { chat: clip(task.chat, 2400) || undefined } : {}) }
   let out
+  let hard: "step20" | "before_question" | undefined
   try {
     if (planning) {
       // (Measuring only: the plan's own reasoning off, to compare it on the same pages — round 141.)
@@ -130,7 +137,16 @@ export default async (req: Request, context: Context): Promise<Response> => {
       ]))
       return json({ ok: true, plan: p.plan, token, left, stepsLeft: Math.max(0, maxSteps - stepsUsed), ...(measuring ? { model: named ?? a.planModel, effort: effort ?? a.effort, deploy, cost: Math.round(spent * 1e6) / 1e6, output: p.usage.reduce((n, u) => n + u.output, 0), thinking: p.usage.reduce((n, u) => n + (u.thinking ?? 0), 0), retried: !!p.retried, planRetried: p.planRetried ?? null, planMs: Date.now() - started } : {}) })
     }
-    out = await nextStep(input, { model, startHost, confirmedHere: task.confirmedHere === true, detailTyped: task.detailTyped === false ? false : task.detailTyped === true ? true : undefined, signal: req.signal, fallback: a.strongModel, effort })
+    const stepOpts = { startHost, confirmedHere: task.confirmedHere === true, detailTyped: task.detailTyped === false ? false : task.detailTyped === true ? true : undefined, signal: req.signal, fallback: a.strongModel, effort }
+    out = await nextStep(input, { ...stepOpts, model })
+    if (step20) hard = "step20"
+    // (Before a question on a flexible request: the step that asked is asked again of the stronger model, its answer taken;
+    // both calls count in the step's cost.)
+    else if (hardAgain({ room: hardRoom, step20, done, flexible: task.flexible === true, tool: out.call.tool, onStrong: model === a.strongModel })) {
+      const again = await nextStep(input, { ...stepOpts, model: a.strongModel })
+      out = { ...again, usage: [...out.usage, ...again.usage], retries: out.retries + again.retries }
+      hard = "before_question"
+    }
   } catch (err) {
     const reason = err instanceof ActError ? err.reason : "error"
     console.error("[cf] act failed:", err instanceof Error ? err.message : err)
@@ -151,7 +167,7 @@ export default async (req: Request, context: Context): Promise<Response> => {
   const tokens = out.usage.reduce((n, u) => n + u.input + u.cacheRead + u.cacheWrite, 0)
   context.waitUntil(Promise.all([
     logEvent("agent_step", installId, {
-      task: taskId, plan: access.plan, step, tool: out.call.tool, cls: out.verdict.cls, reason: out.verdict.reason, strong, retries: out.retries,
+      task: taskId, plan: access.plan, step, tool: out.call.tool, cls: out.verdict.cls, reason: out.verdict.reason, strong, retries: out.retries, ...(hard ? { hard } : {}),
       off_request: !!out.offRequest, items: map.items.length, prompt_tokens: tokens,
       completion_tokens: out.usage.reduce((n, u) => n + u.output, 0), cost_usd: Math.round(spent * 1e6) / 1e6,
       ms: Date.now() - started, platform, version, build
@@ -166,6 +182,7 @@ export default async (req: Request, context: Context): Promise<Response> => {
     ...(out.offRequest ? { offRequest: out.offRequest } : {}),
     ...(step === 0 ? { token, left } : {}),
     strong,
+    ...(hard ? { hard } : {}),
     stepsLeft: Math.max(0, maxSteps - stepsUsed),
     // Measuring only: what the step cost and which model drove it.
     // (Round 145, the director: the effort the step ran at — the request's measuring override, else the deploy's own.)

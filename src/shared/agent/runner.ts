@@ -187,6 +187,8 @@ export interface AgentState {
   fullStarts?: string[]
   // Decision 46: a personal detail went in (a fill, or typing into a field of the person's).
   detailTyped?: boolean
+  // Decision 48: the strong step's triggers the server used in this task (step20, before_question).
+  hard?: string[]
   // Round 150: the dial control matched no option for the person's number — said once.
   dialMissSaid?: boolean
   // Decision 24: the price limit's question was asked (the page showed no amount of its basis), and how many answers
@@ -350,6 +352,8 @@ export interface ActReply {
   left?: number
   limit?: number
   strong?: boolean
+  // Decision 48: the strong step's trigger the server used for this step.
+  hard?: "step20" | "before_question"
   // The plan's makings (task.phase "plan"): the device classes what was foreseen on its own map.
   plan?: unknown
 }
@@ -2578,7 +2582,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     }
     const plan = planLine(state.plan)
     const reply = await io.ask({
-      task: { id: state.id, request: requestWithAnswers(state.request, state.plan), lang: state.lang, startHost: state.startHost, step: state.step, confirmedHere: confirmedOn(state, hostOf(map.url)), detailTyped: !!state.detailTyped, token: state.token, strongUsed: state.strongUsed, now: nowLine(), ...(here ? { device: here } : {}), ...(plan ? { plan } : {}), ...(state.rules ? { rules: state.rules } : {}), ...(state.calendar ? { calendar: state.calendar } : {}), ...(state.playbook ? { playbook: state.playbook } : {}), ...(state.venues ? { venues: venuesLine(state.venues) } : {}), ...(state.subject ? { subject: state.subject } : {}), ...(state.datesNone?.includes(pageKey(map.url)) ? { noDates: true } : {}) },
+      task: { id: state.id, request: requestWithAnswers(state.request, state.plan), lang: state.lang, startHost: state.startHost, step: state.step, confirmedHere: confirmedOn(state, hostOf(map.url)), detailTyped: !!state.detailTyped, flexible: !!state.plan?.booking && !namedDay(state), hard: state.hard ?? [], token: state.token, strongUsed: state.strongUsed, now: nowLine(), ...(here ? { device: here } : {}), ...(plan ? { plan } : {}), ...(state.rules ? { rules: state.rules } : {}), ...(state.calendar ? { calendar: state.calendar } : {}), ...(state.playbook ? { playbook: state.playbook } : {}), ...(state.venues ? { venues: venuesLine(state.venues) } : {}), ...(state.subject ? { subject: state.subject } : {}), ...(state.datesNone?.includes(pageKey(map.url)) ? { noDates: true } : {}) },
       map: sent(map), log: noted(state), ...(state.refused ? { refused: state.refused } : {}), ...(state.data ? { data: state.data } : {}), keys
     })
     state.refused = undefined
@@ -2599,6 +2603,8 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     }
     state.step++
     if (reply.strong) state.strongUsed++
+    // (Decision 48: the strong step's trigger the server used — each goes once a task.)
+    if (reply.hard === "step20" || reply.hard === "before_question") state.hard = [...new Set([...(state.hard ?? []), reply.hard])]
     const call = reply.call
     let target = reply.target ?? null
     // set_dates: the device sets the booking's dates itself (setdates.ts); the plan's days only.
