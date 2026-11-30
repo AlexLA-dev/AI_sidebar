@@ -1485,6 +1485,18 @@ export function bookingDays(state: AgentState, map: PageMap): { date: string; da
   return null
 }
 
+// A question about an account or a sign-in, in the 15 languages.
+const ACCOUNT_ASK = /(?<!\p{L})(account|sign[ -]?in|log[ -]?in|register|compte|connecter|inscri\p{L}*|konto|anmeld\p{L}*|registrier\p{L}*|cuenta|iniciar sesi[oó]n|regist\p{L}*|account|accedi|conta|entrar|hesap|giri[sş]|üye\p{L}*|аккаунт\p{L}*|учётн\p{L}*|учетн\p{L}*|войти|вход\p{L}*|регистрац\p{L}*|обліков\p{L}*|увійти|tài khoản|đăng nhập|đăng ký|حساب|تسجيل)(?!\p{L})|アカウント|ログイン|会員|계정|로그인|회원|账户|帳戶|账号|帳號|登录|登入|注册|註冊/iu
+// A guest way past an account wall, in the 15 languages.
+const GUEST_WAY = /(?<!\p{L})(guest|without (an )?account|invit[ée]|sans compte|gast|ohne (konto|anmeldung)|invitad[oa]|sin cuenta|ospite|senza account|convidad[oa]|sem conta|misafir|üyeliksiz|гост\p{L}*|без регистрац\p{L}*|без реєстрац\p{L}*|khách|không cần tài khoản|ضيف|بدون حساب)(?!\p{L})|ゲスト|会員登録なし|비회원|游客|访客|訪客|免登录/iu
+/** Decision 47 (b): the page is an account wall — a control the classes call the person's sign-in or account step, no
+ *  field of the person's outside a sign-in form, and no guest way. The wall's control, or null. */
+export function accountWall(map: PageMap, ctx: Parameters<typeof classify>[1]): MapItem | null {
+  if (map.items.some((i) => i.lock === "personal" && !signInField(map, i))) return null
+  if (map.items.some((i) => GUEST_WAY.test(i.label))) return null
+  return map.items.find((i) => (i.role === "button" || i.role === "link") && (() => { const v = classify({ tool: "click", id: i.id, why: "" }, ctx); return v.cls === "self" && (v.reason === "auth" || v.reason === "account") })()) ?? null
+}
+
 /** Decision 45: a time chosen for another day than the request's named day (not a day the person gave), or null. */
 export function namedDayTime(state: AgentState, item: MapItem, call: ToolCall): string | null {
   const b = state.plan?.booking
@@ -2800,6 +2812,20 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
         state.log.push({ call: { tool: "ask_user", question: call.question ?? "" }, result: `refused: ${why}` })
         state.refused = why
         continue
+      }
+    }
+    // Decision 47 (b): a question at an account wall — the slot chosen, the page offering only a sign-in or a registration
+    // (no guest form, no guest way) — ends as the person's own step, not a question (round 150: «Avez-vous déjà un compte
+    // Planity ?» after the slot; the strong arm stopped there by the sign-in guard).
+    if (call.tool === "ask_user" && state.plan?.booking && state.picked?.time && ACCOUNT_ASK.test(`${call.question ?? ""} ${(call.choices ?? []).join(" ")}`)) {
+      const ctx = { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped }
+      const wall = accountWall(map, ctx)
+      if (wall) {
+        state.status = "self"
+        state.pending = { call: { tool: "click", id: wall.id, why: "" }, verdict: { cls: "self", reason: "auth" }, target: `button "${wall.label.slice(0, 80)}"` }
+        state.summary = `${dayWords(state.picked.date ?? state.plan.booking.date)}${state.picked.time ? ` ${state.picked.time}` : ""}: the slot is chosen; the page now asks to sign in or create an account — that is the person's own step`
+        state.log.push({ call: { tool: "ask_user", question: call.question ?? "" }, result: `held for the person: the page is an account wall (${wall.label.slice(0, 40)}) — signing in or creating the account is their own step; the slot is chosen` })
+        break
       }
     }
     if (call.tool === "ask_user") {
