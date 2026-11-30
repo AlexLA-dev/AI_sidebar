@@ -13,7 +13,7 @@ import type { StepResult, ToolCall } from "../../shared/agent/types"
 import { readText, replaceText } from "../insert/fieldtext"
 import { elementOf, markFilled, nameOf, promote, roleOf } from "./map"
 import { catchNewTab } from "./newtab"
-import { hostOf, sameSite } from "../../shared/agent/sites"
+import { hostOf, samePagePart, sameSite } from "../../shared/agent/sites"
 import { fieldLock } from "../../shared/agent/fields"
 import { chooseDial } from "../../shared/agent/phone"
 import { termFits } from "../../shared/agent/venues"
@@ -393,6 +393,7 @@ async function actOnly(call: ToolCall, doc: Document): Promise<StepResult> {
       let tab: { url: string; reached: boolean } | null = null
       // (Put back however the tap ends: a settle that throws, a task stopped mid-tap. The script's own timer covers a
       // content script torn down before this runs.)
+      const startHref = el!.ownerDocument.location?.href ?? ""
       try {
         press(el!)
         settled = await stepSettle()
@@ -405,7 +406,13 @@ async function actOnly(call: ToolCall, doc: Document): Promise<StepResult> {
         const more = await watch(el!.ownerDocument).settle(SETTLE_QUIET_MS, 2500)
         if (more.navigated || more.changed) settled = more
       }
-      const result: StepResult = { ok: true, note: settled.navigated ? "the page went on" : settled.changed ? "the page changed" : "nothing changed on the page", changed: settled.changed, navigated: settled.navigated }
+      // (Round 151's gate r151h: a stays list's score link «8.9 … 218 reviews» to the page's own «#reviews» read «the page went
+      // on», and the model waited for the hotel's card. A press that only moved to a part of the same page — the address
+      // the same but its #fragment, not a #/ route — opened nothing, and says so.)
+      const hereHref = el!.ownerDocument.location?.href ?? ""
+      if (settled.navigated && samePagePart(startHref, hereHref)) settled = { changed: settled.changed, navigated: false }
+      const part = !settled.navigated && hereHref !== startHref && samePagePart(startHref, hereHref) ? hereHref.slice(hereHref.indexOf("#")) : ""
+      const result: StepResult = { ok: true, note: settled.navigated ? "the page went on" : part ? `the same page moved to its own part «${part.slice(0, 40)}»: nothing opened` : settled.changed ? "the page changed" : "nothing changed on the page", changed: settled.changed, navigated: settled.navigated }
       if (tab?.url && !settled.navigated) {
         result.opened = tab.url
         result.note = "the page tried to open another page in a new tab"
@@ -774,3 +781,4 @@ function catalog(doc: Document, terms: string[]): { near: Array<{ text: string; 
   const near = scored.sort((a, b) => b.score - a.score).slice(0, 5).map((x) => { const role = roleOf(x.el); return { text: x.text, id: promote(x.el), label: role ? nameOf(x.el, role) : x.text.slice(0, 40), score: x.score } })
   return { near, service, words: words.length }
 }
+
