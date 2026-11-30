@@ -21,6 +21,8 @@ interface Matcher {
 interface Names {
   months: Matcher[]
   weekdays: Matcher
+  // (Decision 38: every month and weekday name, whole, for «is this word a date's word».)
+  exact: Set<string>
 }
 
 let names: Names | null = null
@@ -74,8 +76,58 @@ function allNames(): Names {
     const d = new Date(Date.UTC(2026, 10, 1 + w, 12))
     for (const loc of LOCALES) for (const weekday of ["short", "long"] as const) days.add(clean(partOf(loc, { weekday }, d, "weekday")))
   }
-  names = { months, weekdays: matcher([...days].filter((n) => n.length >= 2 || CJK.test(n))) }
+  const exact = new Set<string>([...days, ...months.flatMap((_, m) => {
+    const d = new Date(Date.UTC(2026, m, 15, 12))
+    return LOCALES.flatMap((loc) => (["short", "long"] as const).flatMap((month) => [clean(partOf(loc, { month }, d, "month")), clean(partOf(loc, { month, day: "numeric" }, d, "month"))]))
+  })].filter((n) => n && !/^\d+$/.test(n)).map((n) => n.replace(/[’ʼ`]/g, "'")))
+  names = { months, weekdays: matcher([...days].filter((n) => n.length >= 2 || CJK.test(n))), exact }
   return names
+}
+
+// (Decision 38: a date's own words — a number, a number with a date unit «12月» «4日» «9일» «2026년», a month or a weekday name
+// whole, a weekday in brackets «(金)»; and the words a day cell may carry after a full date: its rates.)
+const DATE_UNIT = /^(\d{1,4}(年|月|日|일|월|년|号|號|日目))+$/u
+const RATES_AFTER = /^(요금|요금은|rates?|from|price|prices|ab|desde|à partir|da|a partir de|от|цена|fiyat|から|起|料金|giá|السعر)$/iu
+
+/** One word of a date (decision 38). */
+// (The small words a written date joins its parts with: «4 de diciembre», «4 of December», «4. Dezember».)
+const DATE_JOINERS = new Set(["de", "del", "di", "du", "des", "der", "den", "of", "the", "el", "le", "la", "ve", "và", "и", "та", "і", "в"])
+
+export function isDateToken(token: string): boolean {
+  const t = clean(token).replace(/[’ʼ`]/g, "'").replace(/^[([（]|[)\]）]$/g, "")
+  if (!t || DATE_JOINERS.has(t)) return true
+  if (/^\d{1,4}$/.test(t) || DATE_UNIT.test(t)) return true
+  const ex = allNames().exact
+  return ex.has(t) || ex.has(t.replace(/\.$/, ""))
+}
+
+/** Decision 38 (a): a label made of a date's words only — a month or weekday name or a CJK date unit among them — with
+ *  only a price or a rates word allowed after a full date. «우수 8+», «8.9 우수 이용후기», «1/10» aren't. */
+export function pureDateLabel(label: string): boolean {
+  if (label.length > 60 || looksLikeSlot(label)) return false
+  // (Names of more than one word — «thứ sáu», «tháng 12» — taken whole first, each then one named word.)
+  let text = clean(label).replace(/[’ʼ`]/g, "'")
+  for (const n of [...allNames().exact].filter((x) => x.includes(" ")).sort((a, b) => b.length - a.length)) if (text.includes(n)) text = text.split(n).join(" 1月 ")
+  // (A hyphen inside a word stays — «sexta-feira»; one standing apart is a separator.)
+  const tokens = text.split(/[\s,;:·•|–—/()（）[\]]+|\s-\s/u).map((x) => x.replace(/^-+|-+$/g, "")).filter(Boolean)
+  let named = false
+  let full = false
+  for (const raw of tokens) {
+    const tok = raw.replace(/[.]$/, "")
+    if (isDateToken(tok)) {
+      if (!/^\d{1,4}$/.test(clean(tok))) named = true
+      if (named && tokens.some((x) => /^\d{1,2}$/.test(clean(x)) || DATE_UNIT.test(clean(x)))) full = true
+      continue
+    }
+    if (full && (RATES_AFTER.test(clean(tok)) || /^[€£$₽¥₩₺₴]?\d[\d.,]*[€£$₽¥₩₺₴]?$/.test(clean(tok)))) continue
+    return false
+  }
+  return named
+}
+
+/** Decision 38 (b): a bare day number («8», «26», «1/10», «26.12») — a day only inside a date context. */
+export function bareDayLabel(label: string): boolean {
+  return /^\s*\d{1,2}([./]\d{1,2}\.?)?\s*$/.test(label)
 }
 
 /** The month (0–11) a text names, or -1. */

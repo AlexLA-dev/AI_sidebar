@@ -13,7 +13,7 @@ import { wordTest } from "./match.ts"
 import { pricedIn, basesIn, basisWords, type Basis } from "./basis.ts"
 import { ADDRESS_STOP_WORDS, BOOKING_WORDS, CANCEL_TERMS_WORDS, NEXT_FREE_WORDS } from "./words.ts"
 export { dayItems, isDateLabel }
-import { classify, entryPress } from "./classify.ts"
+import { signInField, classify, entryPress } from "./classify.ts"
 import { countRefusal, peopleSaid } from "./counts.ts"
 import { keyOfAutocomplete, liveEntries, modelKey, shapeValue, withNameParts, type FormEntry } from "./formdata.ts"
 import { hostOf, sameSite, siteOfHost, type SitePolicy } from "./sites.ts"
@@ -250,6 +250,12 @@ export interface AgentState {
   // (Decision 36 (d, e): the presses the device made itself in this step, by label, for the step's line; the chosen service
   // row's control, re-read after the device's own presses.)
   devicePressed?: string[]
+  // (Decision 41's arm: the soft refusals given once, by rule and call; and the ones let through the second time.)
+  softSeen?: string[]
+  softPassed?: string[]
+  // (Decision 36 (d) amended: every press the device made itself, kept whole for the person's record and the stand's
+  // check; the model's line names them only when the action didn't end as asked.)
+  deviceRecord?: string[]
   serviceChosenId?: string
   // (Decision 30: the closest rows the person said no to — the next card offers the next one.)
   serviceDeclined?: string[]
@@ -343,6 +349,10 @@ export interface ActReply {
 }
 
 export interface RunnerIO {
+  // (Decision 41's arm, round 149: the quality refusals soft — refused once, the same call again passes.)
+  softRefusals?: boolean
+  // (Decision 38 (c): today, YYYY-MM-DD, when the caller sets it — tests and stands; the device's date otherwise.)
+  today?: () => string
   // The page's map now (null: the page is changing; the runner waits and asks again). `money`: with every amount on the
   // page (it reads the whole page's text: only when the plan's price check needs it).
   map(opts?: { money?: boolean; part?: number; open?: number[]; openUrl?: string; words?: string[] }): Promise<PageMap | null>
@@ -386,7 +396,7 @@ export function appleKind(tool: ToolCall["tool"]): "reminders" | "calendar" {
 
 /** The device's date, weekday, time and zone, for the model's «tomorrow» and «after 18:00». */
 /** The person's today, YYYY-MM-DD, and zone. */
-function localDay(d = new Date()): string {
+function localDay(d = clock()): string {
   const p = (n: number) => String(n).padStart(2, "0")
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
@@ -398,7 +408,14 @@ function localZone(): string {
   }
 }
 
-export function nowLine(d = new Date()): string {
+// (Round 149's head, the stand's clock: a stand or a test may set the agent's «now» — the line the model reads and the day
+// the device counts from — so a case written for a fixed date stays a future one. The device's own time otherwise.)
+let clock: () => Date = () => new Date()
+export function setAgentClock(fn: (() => Date) | null): void {
+  clock = fn ?? (() => new Date())
+}
+
+export function nowLine(d = clock()): string {
   const p = (n: number) => String(n).padStart(2, "0")
   const day = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]
   let zone = ""
@@ -722,9 +739,10 @@ async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict:
   if (!idle && result.ok && call.tool === "click" && pressed && state.plan?.booking && !result.opened) {
     const walked = await walkEmptyDays(state, io, pressed)
     // (Decision 36 (d, e): the walk's presses by label, and the chosen service read again after them.)
-    const said = devicePressNote(state)
-    const moved = said ? await serviceReread(state, io) : ""
-    if (walked || said) state.log[state.log.length - 1].result += `${walked ? `; ${walked}` : ""}${said}${moved}`
+    const pressedAny = (state.devicePressed ?? []).length > 0
+    const said = devicePressNote(state, !walked)
+    const moved = pressedAny ? await serviceReread(state, io) : ""
+    if (walked || said || moved) state.log[state.log.length - 1].result += `${walked ? `; ${walked}` : ""}${said}${moved}`
   }
   // The booking's last press went: what it booked is the days the page showed then (the «done» may leave them out).
   if (verdict.cls === "confirm" && verdict.reason === "submit" && result.ok && state.daysAtPress) state.bookedDays = state.daysAtPress
@@ -1034,7 +1052,7 @@ export function suggestFirst(q: PlanQuestion, name: string, listed: Set<string>)
 
 /** Today on the device (YYYY-MM-DD), the year a day without one is read against. */
 function todayIso(): string {
-  const d = new Date()
+  const d = clock()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
@@ -1098,7 +1116,14 @@ async function serviceOther(state: AgentState, io: RunnerIO, map: PageMap, call:
   }
   // (Decision 35 (c): a press on a service list whose row the hands can't read — rows sharing one box — is never «the
   // plan's service»: the person's card, worded as not read, with the words just before the control.)
-  if (!row && call.id && r35ServiceList(state, map)) {
+  // (Round 148's real rows: the card fired on a cookie layer's «Настроить параметры» and «Закрыть» on a service list — only a
+  // press among two or more same-labelled controls is a list's unread row, the shape 35 (c) was made for.)
+  // (Decision 35 (c), amended by the director: the card is for a choice of a service — a press among two or more
+  // same-labelled controls, or one whose label is a choose / select / book word; never a close or settings control, never in
+  // a cookie or consent layer.)
+  const twins = map.items.filter((i) => i.label.trim().toLocaleLowerCase() === label.toLocaleLowerCase()).length >= 2
+  const layer = /^(cookies|consent)/.test(verdict.reason) || COOKIE_WORDS.test(label) || (item.where === "dialog" && COOKIE_WORDS.test(map.text) && !twins)
+  if (!row && call.id && (twins || CHOOSE_WORDS.test(label)) && !CLOSE_OR_SETTINGS.test(label) && !layer && r35ServiceList(state, map)) {
     state.serviceOffer = { asked: terms[0], row: (near || label).slice(0, 80), unread: true }
     return true
   }
@@ -1146,11 +1171,29 @@ export function servicePage(map: PageMap): boolean {
   return durations >= 3 || prices >= 3
 }
 
+// Decision 41 (round 149's arm): the quality refusals — refused once with their reason; the same call made again passes,
+// noted. The safety classes stay hard, untouched. `place_other` is hard when the place is the person's own.
+const SOFT_RULES = new Set(["back_floor", "done_press", "details_next", "place_find", "day_grey", "next_free", "date_field", "day_unseen", "place_again", "given_ask", "search_first", "service_venue", "list_open", "date_step", "link_dates", "place_ask", "place_unfit", "place_other", "contact_empty", "dates_none"])
+export function softPass(state: AgentState, io: RunnerIO, name: string, call: ToolCall): boolean {
+  if (!io.softRefusals || !SOFT_RULES.has(name)) return false
+  // (The person's own place — named in the request or given in an answer — is hard: another venue is a wrong end state.)
+  if (name === "place_other" && (!!state.plan?.booking?.venue || (state.replies ?? []).length > 0)) return false
+  const key = `${name}|${call.tool}|${call.tool === "ask_user" ? "" : call.id ?? ""}`
+  const seen = state.softSeen ?? []
+  if (seen.includes(key)) {
+    state.softPassed = [...(state.softPassed ?? []), name].slice(-40)
+    return true
+  }
+  state.softSeen = [...seen, key].slice(-80)
+  return false
+}
+
 /** Decision 36 (d): the presses the device made itself since the last line, said in that line; emptied. */
-function devicePressNote(state: AgentState): string {
+function devicePressNote(state: AgentState, show = true): string {
   const p = state.devicePressed ?? []
   state.devicePressed = []
-  return p.length ? `; the device pressed ${p.map((l) => `«${l.slice(0, 40)}»`).join(", ")} itself` : ""
+  if (p.length) state.deviceRecord = [...(state.deviceRecord ?? []), ...p.map((l) => l.slice(0, 60))].slice(-200)
+  return p.length && show ? `; the device pressed ${p.map((l) => `«${l.slice(0, 40)}»`).join(", ")} itself` : ""
 }
 
 /** Decision 36 (e): after the device's own presses, the chosen service is read again — its control's row, and any other
@@ -1182,6 +1225,11 @@ async function serviceReread(state: AgentState, io: RunnerIO): Promise<string> {
   return ""
 }
 
+// Decision 35 (c), amended: a choose / select / book word, in the 15 languages; a close or settings control; a cookie word.
+const CHOOSE_WORDS = /^\s*(choose|select|book|book now|choisir|sélectionner|réserver|wählen|auswählen|buchen|elegir|seleccionar|reservar|scegli|seleziona|prenota|escolher|selecionar|seç|rezervasyon yap|randevu al|выбрать|записаться|забронировать|обрати|вибрати|записатися|забронювати|選択|選ぶ|予約|予約する|선택|예약|예약하기|选择|预约|預約|選擇|chọn|đặt|đặt lịch|اختر|اختيار|احجز)\s*$/iu
+const CLOSE_OR_SETTINGS = /(close|закрыть|закрити|schließen|fermer|cerrar|chiudi|fechar|kapat|閉じる|닫기|关闭|關閉|đóng|إغلاق|[×✕]|settings|customi[sz]e|manage|preferences|настро|параметр|налаштування|einstellungen|paramètres|configuración|personalizar|impostazioni|configurações|ayarlar|設定|설정|设置|cài đặt|الإعدادات)/iu
+const COOKIE_WORDS = /cookie|куки|файлы cookie|cookies|çerez|クッキー|쿠키|ملفات تعريف|consent|согласи|einwillig|consentement|consentimiento|consenso|consentimento|同意|동의/iu
+
 /** Decision 35 (c): the page is a service list for this task — the device's scan said so, or the map shows one. */
 function r35ServiceList(state: AgentState, map: PageMap): boolean {
   return state.serviceRows?.page === pageKey(map.url) ? !!state.serviceRows.service : servicePage(map)
@@ -1193,7 +1241,11 @@ async function serviceRowsOn(state: AgentState, io: RunnerIO, map: PageMap): Pro
   const page = pageKey(map.url)
   if (state.serviceRows && state.serviceRows.page !== page) state.serviceRows = undefined
   if (!state.serviceRows) {
-    const terms = serviceTerms(state)
+    // (Decision 29 (c), the probe of the page it was made for: a plan's match word that names the kind of place — «barber»
+    // — fits the venue's own name and title, «NEAT Rivoli - Barbershop», so its breadcrumb read as the service's row and no
+    // group was opened. Such a word isn't a service term here; the service the plan names always is.)
+    const named = state.plan?.booking?.serviceNamed?.trim() ?? ""
+    const terms = serviceTerms(state).filter((t) => t === named || !termFits(map.title ?? "", t))
     // (A list of places isn't a venue's page; whether it's a service list the hands tell from the whole page's rows —
     // the map's text holds the screen's paragraphs only, not a list's rows drawn far below.)
     if (!terms.length || venuesOn(map).length >= 3) return
@@ -1231,11 +1283,18 @@ async function serviceRowsOn(state: AgentState, io: RunnerIO, map: PageMap): Pro
         // (Decision 36 (d): the device's own press, in the task's log with its label.)
         state.log.push({ call: { tool: "click", id: g.id, why: "" }, target: `button "${g.name.slice(0, 60)}"`, result: `the device opened the service list's closed group «${g.name.slice(0, 40)}» itself` })
         if (res.navigated) break
+        const before = found.service ?? 0
         const again = parse(await io.act({ tool: "rows", words: terms, why: "" }).catch(() => null))
         if (!again) continue
         found = { ...again, closed: found.closed }
         rows = again.rows.filter((x) => terms.some((t) => termFits(x.text, t))).slice(0, 5)
         if (rows.length) break
+        // (Decision 29, amended: what this group opened shows no service row — a price or a duration with its choose — so
+        // the run isn't a service list: nothing more of it is opened in this task.)
+        if ((again.service ?? 0) <= before) {
+          state.log.push({ call: { tool: "click", id: g.id, why: "" }, target: `button "${g.name.slice(0, 60)}"`, result: `the group «${g.name.slice(0, 40)}» showed no service row: the device opens no more of these headings` })
+          break
+        }
       }
     }
     const openedLine = opened.length ? `the device opened the service list's closed groups itself (${opened.map((n) => `«${n.slice(0, 40)}»`).join(", ")}); ` : ""
@@ -2009,12 +2068,24 @@ export function withValue(raw: string, v: number): string {
 }
 
 /** A date field on the page (a widget's own setting) whose value is another day than the asked one, or null. */
+// Decision 40: a field named as the stay's end, in the 15 languages (check-out, departure, until…).
+const END_FIELD = /(check-?out|departure|depart|return|end date|until|salida|regreso|abreise|rückgabe|départ|retour|partenza|ritorno|saída|partida|volta|çıkış|dönüş|выезд|отъезд|возврат|виїзд|повернення|チェックアウト|出発|返却|체크아웃|반납|退房|离店|離店|還車|还车|trả phòng|ngày đi|المغادرة|الخروج|العودة)/iu
+
+/** A date field on the page (a widget's own setting) whose value is another day than the booking's, or null. Decision 40:
+ *  a field named as the stay's end — or the second of a start and end pair — is judged against the end day; with no end day
+ *  known, it isn't judged. */
 export function widgetDay(map: PageMap, iso: string, end?: string): MapItem | null {
-  for (const i of map.items) {
-    if (!i.value || i.lock || !(i.type === "date" || ((i.role === "textbox" || i.role === "combobox" || i.role === "select") && (isDateLabel(i.value) || /^\d{4}-\d{2}-\d{2}$/.test(i.value))))) continue
-    const day = /^\d{4}-\d{2}-\d{2}$/.test(i.value) ? i.value : dayOf(i.value, iso)
+  const fields = map.items.filter((i) => !!i.value && !i.lock && (i.type === "date" || ((i.role === "textbox" || i.role === "combobox" || i.role === "select") && (isDateLabel(i.value) || /^\d{4}-\d{2}-\d{2}$/.test(i.value)))))
+  for (const [n, i] of fields.entries()) {
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(i.value!) ? i.value! : dayOf(i.value!, iso)
+    if (!day) continue
+    const isEnd = END_FIELD.test(`${i.label} ${i.hint ?? ""}`) || (fields.length === 2 && n === 1 && !END_FIELD.test(fields[0].label))
+    if (isEnd) {
+      if (end && day !== end) return i
+      continue
+    }
     // (A stay's check-out field holding its last day is the booking's own, 129: «Check-out shows 2026-12-06, not 4 Dec».)
-    if (day && day !== iso && day !== end) return i
+    if (day !== iso && day !== end) return i
   }
   return null
 }
@@ -2454,7 +2525,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     if (call.tool === "back") {
       const trail = state.trail ?? []
       const before = trail.length >= 2 ? trail[trail.length - 2] : ""
-      if (!before || siteOfHost(hostOf(before)) !== siteOfHost(state.startHost)) {
+      if ((!before || siteOfHost(hostOf(before)) !== siteOfHost(state.startHost)) && !softPass(state, io, "back_floor", call)) {
         rule(state, "back_floor")
         state.log.push({ call, result: `refused: «back» here would leave the pages of this task (this is the first page it opened, or the one before it is another site's): use this page's own links or search instead` })
         state.refused = "«back» would leave this task's pages: use the page's own links or search"
@@ -2469,7 +2540,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       // (Not once the booking's press went: run 1 on d05b60bb pressed «Reserve» again for a planned «Book now» the page
       // never had, after «Your stay is booked».)
       const missing = state.bookPress ? null : missingPress(state.plan, state.log)
-      if (missing && !state.doneNudged) {
+      if ((missing && !state.doneNudged) && !softPass(state, io, "done_press", call)) {
         state.doneNudged = true
         rule(state, "done_press")
         state.log.push({ call: { tool: "done" }, result: `refused: the plan's press "${missing.label}" hasn't happened yet — do it now, or call done again and say in the summary why it is left` })
@@ -2478,7 +2549,8 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       }
       // A page that asks for the person's details is the booking's next step, not its end (the director, round 141: at
       // an empty «Enter your details» the agent ended and said the booking might have gone through): sent back once.
-      if (state.plan?.booking && !state.detailsNudged && !confirmedOnPage(map) && map.items.some((i) => i.lock === "personal" && (i.state ?? []).includes("empty") && i.where !== "above" && i.where !== "below")) {
+      // (Decision 39: never on a sign-in or registration form — that page is the person's.)
+      if ((state.plan?.booking && !state.detailsNudged && !confirmedOnPage(map) && map.items.some((i) => i.lock === "personal" && (i.state ?? []).includes("empty") && i.where !== "above" && i.where !== "below" && !signInField(map, i))) && !softPass(state, io, "details_next", call)) {
         state.detailsNudged = true
         rule(state, "details_next")
         state.log.push({ call: { tool: "done" }, result: `refused: this page asks for the person's details — the booking's next step, not its end: fill them from <saved> (ask once for one that's missing), then press the booking's own button; never tell the person a booking may have gone through when the page shows no confirmation` })
@@ -2528,7 +2600,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // (Not on a page that is one place's own booking page — it lists no places and has the booking's own controls: days,
     // times, a date field, a details form — the director's real-site run on 10eed066: a restaurant's, a salon's and a
     // hotel's own pages refused every question.)
-    if (call.tool === "ask_user" && !details && state.plan?.booking && !state.plan.booking.venue && state.chooseVenue && (state.venueNudges ?? 0) < 2 && !state.venues && !ownBookingPage(map)) {
+    if ((call.tool === "ask_user" && !details && state.plan?.booking && !state.plan.booking.venue && state.chooseVenue && (state.venueNudges ?? 0) < 2 && !state.venues && !ownBookingPage(map)) && !softPass(state, io, "place_find", call)) {
       state.venueNudges = (state.venueNudges ?? 0) + 1
       // No list was ever seen (a home page, an error page with a search box, one featured place): the site's own search
       // finds the places, never «back» to a list that isn't there (a salon marketplace, 121 sweep: it went back to nothing and
@@ -2553,7 +2625,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     const greyDay = !windowTrue && call.tool === "ask_user" && !details && state.plan?.approved && state.plan.booking?.date && !state.sawDate && !state.pressedTarget
       ? dayItems(map, state.plan.booking.date).find(greyedItem)
       : undefined
-    if (greyDay) {
+    if ((greyDay) && !softPass(state, io, "day_grey", call)) {
       state.pressedTarget = true
       state.sawDate = true
       await perform(state, io, { tool: "click", id: greyDay.id, why: `«${greyDay.label}» pressed once to read the page's answer for the asked day` }, { cls: "free", reason: "click" }, `button "${greyDay.label.slice(0, 60)}"`)
@@ -2566,7 +2638,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // day was the 28th): sent back once with the page's own words, so the rules decide or the question offers that day.
     if (!windowTrue && call.tool === "ask_user" && !details && state.plan?.approved && state.plan.booking && !state.nextNudged) {
       const said = nextFreeSaid(map)
-      if (said) {
+      if ((said) && !softPass(state, io, "next_free", call)) {
         state.nextNudged = true
         const why = `the page names its next free day: «${said.text}»${said.button ? `, with its own control «${said.button}»` : ""}. Go there (that control, or that day) and choose by the rules and the request; ask only if that day doesn't fit them, offering it. Don't call days closed the page didn't say were`
         rule(state, "next_free")
@@ -2577,8 +2649,8 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     }
     // A booking widget whose own date field shows another day than the asked one (B3: «your time isn't available» read
     // as no slot): sent back once to set the field first.
-    const field = !windowTrue && call.tool === "ask_user" && !details && state.plan?.approved && state.plan.booking?.date && !state.widgetNudged ? widgetDay(map, state.plan.booking.date, state.plan.booking.dateEnd) : null
-    if (field) {
+    const field = !windowTrue && call.tool === "ask_user" && !details && state.plan?.approved && state.plan.booking?.date && !state.widgetNudged ? widgetDay(map, state.stay?.in ?? state.plan.booking.date, state.stay?.out ?? (state.plan.booking.dateEnd || undefined)) : null
+    if ((field) && !softPass(state, io, "date_field", call)) {
       state.widgetNudged = true
       const why = `the page's own date field «${field.label.slice(0, 40)}» shows ${field.value}, not ${dayWords(state.plan!.booking!.date)}: set it to the asked day first (and the party, then the time), read the page's slots for that day, then go on; ask only with what it shows then`
       rule(state, "date_field")
@@ -2593,7 +2665,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       // sending the model there; the model's question is answered by what the page shows then.)
       if (!state.greyTarget) {
         const went = await datesStep(state, io, map, { tool: "set_dates", why: "", date: state.plan.booking.date }, true)
-        if (went && !went.fallback) {
+        if ((went && !went.fallback) && !softPass(state, io, "day_unseen", call)) {
           state.refused = `your question came before the page had shown the day; the device went to it itself: ${went.line}. Go on from what the page shows now; ask only with what it showed`
           await io.save(state)
           continue
@@ -2611,7 +2683,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // The place was the person's answer on the card: a question about the place again is refused with that answer (one
     // question, once) — unless the chosen place couldn't be opened or has nothing for the days, and the question says so.
     const placeAgain = call.tool === "ask_user" && !chosenAsk && !placeAsk && !serviceAsk ? askedPlaceAgain(state, call, map) : null
-    if (placeAgain && (state.placeAgain ?? 0) < 2) {
+    if ((placeAgain && (state.placeAgain ?? 0) < 2) && !softPass(state, io, "place_again", call)) {
       state.placeAgain = (state.placeAgain ?? 0) + 1
       rule(state, "place_again")
       state.log.push({ call: { tool: "ask_user", question: call.question ?? "" }, result: `refused: ${placeAgain}` })
@@ -2637,7 +2709,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       // back once with that fact, sharing the allowance; the next one reaches the person.)
       const sf = state.staleFix
       const aboutStale = !!sf && !hit && !inWords && (askedKind === sf.kind || quoted.some((c) => c.kind === sf.kind) || (call.question ?? "").includes(sf.label)) && (!sf.msg || fieldMessages(map) === sf.msg)
-      if (aboutStale) {
+      if ((aboutStale) && !softPass(state, io, "given_ask", call)) {
         state.givenAsk = true
         const why = `the page's message about «${sf!.label.slice(0, 40)}» is from before it was changed${sf!.to ? ` to «${sf!.to.slice(0, 40)}»` : ""}: the page checks it again only on its next press — press it again; ask only if it refuses again`
         rule(state, "given_ask")
@@ -2645,7 +2717,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
         state.refused = why
         continue
       }
-      if (hit || inWords) {
+      if ((hit || inWords) && !softPass(state, io, "given_ask", call)) {
         state.givenAsk = true
         const why = hit
           ? `the person gave «${hit.value}» themselves: type it as written (or fill the saved one); ask only for a detail they didn't give`
@@ -2738,7 +2810,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // dates and opened a stay without pressing Search, twice in three; the stay page said «Choose your dates» and the task
     // ended in questions): sent back once per page — set the days in its fields and press its search first.
     const unsearched = seenItem && (call.tool === "click" || call.tool === "go") && seenItem.role === "link" && call.id !== NEW_TAB_ID ? searchFirst(state, map) : null
-    if (unsearched) {
+    if ((unsearched) && !softPass(state, io, "search_first", call)) {
       state.searchNudged = [...(state.searchNudged ?? []), map.url]
       rule(state, "search_first")
       state.log.push({ call, target: target ?? undefined, result: `refused: ${unsearched}` })
@@ -2749,7 +2821,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // takes the service's name first when none of its lines names it; a venue whose line names the service goes before
     // one whose line doesn't. Once a page each, a refusal naming what to do; the list's fitting venues are kept for (c).
     const venueWhy = seenItem && (call.tool === "click" || call.tool === "go") && call.id !== NEW_TAB_ID ? venueForService(state, map, seenItem) : null
-    if (venueWhy) {
+    if ((venueWhy) && !softPass(state, io, "service_venue", call)) {
       rule(state, "service_venue")
       state.log.push({ call, target: target ?? undefined, result: `refused: ${venueWhy}` })
       state.refused = venueWhy
@@ -2762,7 +2834,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // A menu or a picker the last press opened (shown expanded now) pressed again would close it (a batch's last press
     // opened a colour list, the model pressed it again «to open it», four times): its list is what to choose from.
     const lastCall = state.log[state.log.length - 1]?.call
-    if (seenItem && call.tool === "click" && seenItem.state?.includes("expanded") && lastCall?.tool === "click" && lastCall.id === call.id) {
+    if ((seenItem && call.tool === "click" && seenItem.state?.includes("expanded") && lastCall?.tool === "click" && lastCall.id === call.id) && !softPass(state, io, "list_open", call)) {
       const why = `«${seenItem.label.slice(0, 60)}» is open now (its last press opened it): choose from the list it shows; pressing it again would close it`
       rule(state, "list_open")
       state.log.push({ call, target: target ?? undefined, result: `refused: ${why}` })
@@ -2771,7 +2843,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     }
     const dateRefusal0 = seenItem && (call.tool === "click" || call.tool === "select") && state.plan?.booking ? dateStep(state, map, seenItem, call) : null
     const dateRefusal = dateRefusal0 && !greyRefusal(dateRefusal0) && dayNote(state, io, "date_step", dateRefusal0) ? null : dateRefusal0
-    if (dateRefusal) {
+    if ((dateRefusal) && !softPass(state, io, "date_step", call)) {
       rule(state, "date_step")
       state.log.push({ call, target: target ?? undefined, result: `refused: ${dateRefusal}` })
       state.refused = dateRefusal
@@ -2780,7 +2852,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // A link whose address carries other days than the booking's (a results list searched before the dates were
     // changed, 125: a hotel's link with the old check-in): the search goes again first.
     const stale = seenItem?.href && (call.tool === "click" || call.tool === "go") && state.plan?.approved ? staleDates(seenItem.href, state.plan.booking) : null
-    if (stale) {
+    if ((stale) && !softPass(state, io, "link_dates", call)) {
       const why = `that link carries other dates (${stale}) than the booking's: run the page's search again with the request's dates (its Search or Apply), then choose from the new list`
       rule(state, "link_dates")
       state.log.push({ call, target: target ?? undefined, result: `refused: ${why}` })
@@ -2798,7 +2870,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // site: a dentist opened without the question).
     // (Any link of the places found — a list with no ratings too — by its address.)
     const listed = seenItem?.href && (call.tool === "click" || call.tool === "go") && state.venues ? state.venues.list.find((v) => linkTo(seenItem.href!, map.url) === v.url) : undefined
-    if ((place || listed) && state.plan?.askPlace && !state.placeAsked && state.venues?.list.length) {
+    if (((place || listed) && state.plan?.askPlace && !state.placeAsked && state.venues?.list.length) && !softPass(state, io, "place_ask", call)) {
       const best = state.venues.list.slice(0, 2).map((v) => `«${v.name}» (${v.rating}, ${v.reviews})`).join(", ")
       const why = state.chooseVenue
         ? `which place is the person's choice: ask_user once now with the two best by the rules (${best}) and a third choice to let you choose by the rules; open one only after the answer`
@@ -2808,7 +2880,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       state.refused = why
       continue
     }
-    if (place && state.venues && !state.venues.list.some((v) => v.url === place.url)) {
+    if ((place && state.venues && !state.venues.list.some((v) => v.url === place.url)) && !softPass(state, io, "place_unfit", call)) {
       const fit = state.venues.list.filter((v) => !state.venues!.tried.includes(v.url)).map((v) => `«${v.name}»`).slice(0, 4).join(", ")
       rule(state, "place_unfit")
       state.log.push({ call, target: target ?? undefined, result: `refused: «${place.name}» doesn't fit the request or the rules${fit ? `; the ones that do: ${fit}` : ""}` })
@@ -2820,7 +2892,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // place's own link (the director's device pass on 72264bba: «Opening Harmony Bay Hotel» opened another hotel's page,
     // then about ten steps went to finding the link again).
     const other = seenItem && (call.tool === "click" || call.tool === "go") ? otherPlace(state, map, seenItem) : null
-    if (other) {
+    if ((other) && !softPass(state, io, "place_other", call)) {
       rule(state, "place_other")
       state.log.push({ call, target: target ?? undefined, result: `refused: ${other}` })
       state.refused = other
@@ -2882,7 +2954,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // name and phone typed, the e-mail the request gave never, «Забронировать» pressed): sent back once per field; the
     // second press goes through. Saved details alone don't trigger it.
     const emptyGiven = verdict.cls !== "blocked" && verdict.reason === "submit" && call.tool === "click" ? emptyGivenField(map, new Set([...requestGives(state.plan, words(state)), ...contactsQuoted(words(state)).map((c) => c.kind)]), [...(state.contactEmpty ?? []), ...typedIds(state)], seenItem?.form) : null
-    if (emptyGiven) {
+    if ((emptyGiven) && !softPass(state, io, "contact_empty", call)) {
       state.contactEmpty = [...(state.contactEmpty ?? []), emptyGiven.item.id]
       const why = `«${emptyGiven.item.label.slice(0, 60)}» is still empty and the person gave their ${emptyGiven.kind}: type it first, then press; if this field is for something else, press again`
       rule(state, "contact_empty")
@@ -3181,7 +3253,7 @@ async function pressAlso(state: AgentState, io: RunnerIO, also: NonNullable<Tool
     if (state.plan?.booking && isDateLabel(item.label)) {
       const why0 = dateStep(state, map, item, call)
       const why = why0 && !greyRefusal(why0) && dayNote(state, io, "date_step", why0) ? null : why0
-      if (why) {
+      if ((why) && !softPass(state, io, "date_step", call)) {
         rule(state, "date_step")
         state.log.push({ call, target: `${item.role} "${item.label}"`, result: `refused: ${why}` })
         return
@@ -3269,7 +3341,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   const page = pageKey(map.url)
   if (state.datesNone?.includes(page)) {
     const why = "set_dates found no date control on this page before: set the day with the page's own controls (its date button or field, its calendar and «next month» arrow, a date strip), or open the place's own booking page first"
-    if (!auto) {
+    if ((!auto) && !softPass(state, io, "dates_none", call)) {
       rule(state, "dates_none")
       state.log.push({ call, result: `refused: ${why}` })
     }
@@ -3333,7 +3405,8 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
     },
     stopped: async () => !!(await io.isStopped?.().catch(() => false))
   }
-  const ask = (day: string) => ({ date: day, end: nights ? addDays(day, nights) : undefined, last, from: b.from, until: b.until, byDays: DAY_KINDS.has(b.kind) })
+  const today = io.today?.() ?? todayIso()
+  const ask = (day: string) => ({ date: day, end: nights ? addDays(day, nights) : undefined, last, from: b.from, until: b.until, byDays: DAY_KINDS.has(b.kind), ...(/^\d{4}-\d{2}-\d{2}$/.test(today) ? { today } : {}) })
   // Decision 26: the page's own address first, when it carries the days; then its controls.
   let r = (await addressStep(state, io, map, from, nights ? addDays(from, nights) : undefined)) ?? (await setDates(ask(from), dio))
   // Decision 25: set, but the page's own date field or address shows other days: the device sets them again, once
@@ -3387,9 +3460,15 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   // The person sees the day it landed on, in their words, when it moved off the request's first day.
   const moved = r.landed && r.landed !== b.date ? `${dayWords(r.landed)}: ${dayWords(b.date)}${r.full.length > 1 ? ` – ${dayWords(r.full[r.full.length - 1])}` : ""} ${r.full.length > 1 ? "were" : "was"} full` : ""
   // (Decision 36 (d, e): the device's own presses in this step's line, and the chosen service read again after them.)
-  const said = devicePressNote(state)
-  const reread = said ? await serviceReread(state, io) : ""
-  state.log.push({ call: { ...call, date: from }, result: `${auto ? "the device went to the day itself: " : ""}${r.line}${said}${reread}` })
+  // (The director after round 148: the model's line names the device's presses only when the action didn't end as asked —
+  // no dates set, or the page not confirming them; on success the line says the result alone. The record keeps them all.)
+  const pressedAny = (state.devicePressed ?? []).length > 0
+  const failed = !!r.fallback || !r.landed || /not confirmed/.test(r.line)
+  const said = devicePressNote(state, failed)
+  const reread = pressedAny ? await serviceReread(state, io) : ""
+  // (Decision 38 (e): no dates set, yet the device pressed things — the line says so, for the model to undo them.)
+  const undo = said && (r.fallback || !r.landed) ? ": none of those set the dates — undo what they changed on the page (press them again, or go back) before going on" : ""
+  state.log.push({ call: { ...call, date: from }, result: `${auto ? "the device went to the day itself: " : ""}${r.line}${said}${undo}${reread}` })
   state.lines.push(line({ ...call, date: r.landed ?? from }, { cls: "free", reason: "dates" }, null, !r.fallback && !r.stopped, moved || undefined))
   if (r.stopped) state.status = "stopped"
   return r

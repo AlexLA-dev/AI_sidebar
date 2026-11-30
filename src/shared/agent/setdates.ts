@@ -10,7 +10,7 @@
 // - «no date control recognised»: the model presses by hand, under today's day rules.
 
 import { addDays, looksLikeSlot, timesIn } from "./rules.ts"
-import { dayItems, dayWords, isDateLabel, monthIn } from "./dates.ts"
+import { bareDayLabel, dayItems, dayOf, dayWords, isDateLabel, monthIn, pureDateLabel, weekdayIn } from "./dates.ts"
 import type { MapItem, PageMap } from "./types.ts"
 
 export const MAX_DAYS = 7
@@ -26,6 +26,8 @@ export interface DatesAsk {
   until?: string
   // A booking by days (a stay, a rental): no times to look for, the days are what's set.
   byDays: boolean
+  // (Decision 38 (c): today, YYYY-MM-DD — no day before it is pressed; the device's date when not given.)
+  today?: string
 }
 
 export interface DatesIO {
@@ -73,8 +75,15 @@ const chosen = (i: MapItem) => !!i.state?.some((s) => s === "selected" || s === 
 const short = (iso: string) => dayWords(iso).replace(/^\w+,\s*/, "").replace(/\s\d{4}$/, "")
 
 /** The day's own control on the page now (a choice, not greyed first), or null. */
+/** Decision 38 (b): a date context on the page — a strip or grid of four or more day controls. */
+function dateContext(map: PageMap): boolean {
+  return map.items.filter((i) => CHOICE_ROLES.has(i.role) && (pureDateLabel(i.label) || bareDayLabel(i.label))).length >= 4
+}
+
 function dayControl(map: PageMap, iso: string): MapItem | null {
-  const items = dayItems(map, iso).filter((i) => CHOICE_ROLES.has(i.role) && !i.lock)
+  // (Decision 38 (a, b): a day is a label of a date's words only; a bare number only inside a date context.)
+  const context = dateContext(map)
+  const items = dayItems(map, iso).filter((i) => CHOICE_ROLES.has(i.role) && !i.lock && (pureDateLabel(i.label) || (bareDayLabel(i.label) && context)))
   return items.find((i) => !greyed(i)) ?? items[0] ?? null
 }
 
@@ -100,6 +109,16 @@ const LIST_ROW = /\d\s?(?:min|мин|хв|分|분|dk|phút|دقيقة|h\s?\d{1,2
 // Decision 36 (c): the choose / select / confirm / ok words among the apply words, in the 15 languages — apply words only
 // inside the date control's own dialog or form, or come with the picker; never by the place rule alone.
 const CHOOSE_LIKE = /^\s*(ok|okay|done|select|choose|confirm|выбрать|готово|обрати|вибрати|auswählen|wählen|fertig|ok|choisir|sélectionner|valider|terminé|elegir|seleccionar|listo|hecho|scegli|seleziona|fatto|escolher|selecionar|pronto|concluir|seç|tamam|選択|選ぶ|決定|完了|선택|확인|완료|选择|确定|完成|選擇|確定|chọn|xong|اختر|اختيار|تم|موافق)\s*$/iu
+
+/** Decision 36 (f): the control's row carries no words but its own label and day or time words (a month, a weekday, a
+ *  number, a time) — a specialist's or a service's «Выбрать» has a name beside it. */
+function onlyDayWords(row: string, label: string): boolean {
+  const rest = row.toLocaleLowerCase().split(label.trim().toLocaleLowerCase()).join(" ").replace(/\d{1,2}[:.]\d{2}/g, " ").replace(/\s+/g, " ").trim()
+  if (!/\p{L}/u.test(rest)) return true
+  // (A whole date as the page writes it — «Thứ Sáu, 4 tháng 12», «Пятница, 4 декабря» — or words each a month or weekday.)
+  if (rest.length <= 40 && isDateLabel(rest)) return true
+  return rest.split(/[\s,.;:·•|()\[\]«»"'\/–—-]+/u).filter((t) => /\p{L}/u.test(t)).every((t) => monthIn(t) >= 0 || weekdayIn(t))
+}
 
 /** Decision 36, with no control qualifying by (a): the old rule of the place — the one control there, its label no other
  *  control's, not a choose / select / confirm word, not in a list's row. */
@@ -130,6 +149,9 @@ async function ownApplies(io: DatesIO, map: PageMap, day: MapItem | null, before
     if (map.items.filter((x) => x.id !== i.id && fold(x.label) === fold(i.label)).length) continue
     const row = io.rowOf ? await io.rowOf(i).catch(() => "") : ""
     if (row && LIST_ROW.test(row)) continue
+    // (36 (f): a choose / select / confirm / ok word is the picker's apply only when nothing but day or time words stand
+    // in its row beside it.)
+    if (CHOOSE_LIKE.test(i.label) && row && !onlyDayWords(row, i.label)) continue
     out.push(i)
   }
   return out
@@ -169,9 +191,11 @@ function freeTimes(map: PageMap, ask: DatesAsk): string[] {
 }
 
 /** Sets one day (and the stay's end) on the page: «set», «greyed», «no control», «stopped» or «not free». */
-async function setOne(io: DatesIO, day: string, end: string | undefined, budget: { presses: number; endSet?: boolean; before?: Set<string> }): Promise<"set" | "greyed" | "no control" | "stopped" | "not free"> {
+async function setOne(io: DatesIO, day: string, end: string | undefined, budget: { presses: number; endSet?: boolean; before?: Set<string>; today?: string; opened?: boolean }): Promise<"set" | "greyed" | "no control" | "stopped" | "not free"> {
   const tried = new Set<string>()
   let picked = false
+  // (Decision 38 (c): a day before today is never pressed — the walk goes on to the next.)
+  if (budget.today && day < budget.today) return "greyed"
   for (let k = 0; k < 8 && budget.presses < MAX_PRESSES; k++) {
     if (await io.stopped()) return "stopped"
     const map = await io.map()
@@ -228,16 +252,23 @@ async function setOne(io: DatesIO, day: string, end: string | undefined, budget:
     // The day isn't there: a later month's arrow when the picker shows an earlier month, else what opens the dates.
     const shown = monthShown(map)
     const want = Number(day.slice(5, 7)) - 1
-    const next = map.items.find((i) => (i.role === "button" || i.role === "link" || i.role === "other") && !greyed(i) && !tried.has(i.id) && i.label.length <= 30 && (NEXT.test(i.label) || (!i.label && NEXT.test(i.hint ?? ""))))
+    // (Decision 38 (d): once the picker is opened, only its own arrow — come with it, or in its dialog.)
+    const ownNow = (i: MapItem) => !budget.opened || i.where === "dialog" || (!!budget.before && !budget.before.has(i.id))
+    const next = map.items.find((i) => (i.role === "button" || i.role === "link" || i.role === "other") && !greyed(i) && !tried.has(i.id) && i.label.length <= 30 && (NEXT.test(i.label) || (!i.label && NEXT.test(i.hint ?? ""))) && ownNow(i))
     if (shown >= 0 && next && (shown < want || (shown === 11 && want === 0))) {
       tried.add(next.id)
       budget.presses++
       if ((await io.press(next)) === "not free") return "not free"
       continue
     }
-    const opener = map.items.find((i) => !tried.has(i.id) && !i.lock && (i.role === "button" || i.role === "combobox" || i.role === "textbox" || i.role === "link" || i.role === "other") && i.label.length <= 60 && (OPENS.test(i.label) || isDateLabel(i.label)) && !looksLikeSlot(i.label))
+    // (Decision 38: one opener a task — its words name the dates, or it is a date's words only, never a day before today;
+    // after it, nothing more but the picker's own controls.)
+    const today = budget.today ?? new Date().toISOString().slice(0, 10)
+    const past = (l: string) => { const d = dayOf(l, today); return !!d && d < today }
+    const opener = budget.opened ? null : map.items.find((i) => !tried.has(i.id) && !i.lock && (i.role === "button" || i.role === "combobox" || i.role === "textbox" || i.role === "link" || i.role === "other") && i.label.length <= 60 && (OPENS.test(i.label) || pureDateLabel(i.label)) && !looksLikeSlot(i.label) && !past(i.label))
     if (opener) {
       tried.add(opener.id)
+      budget.opened = true
       budget.presses++
       if ((await io.press(opener)) === "not free") return "not free"
       continue
@@ -252,7 +283,7 @@ export async function setDates(ask: DatesAsk, io: DatesIO): Promise<DatesResult>
   // (Decision 36 (a): the controls on the page before the device touched the dates — a picker's own apply isn't one of them,
   // unless it sits in the picker's dialog or form.)
   const first = await io.map()
-  const budget: { presses: number; endSet?: boolean; applied?: boolean; before?: Set<string> } = { presses: 0, before: new Set((first?.items ?? []).map((i) => i.id)) }
+  const budget: { presses: number; endSet?: boolean; applied?: boolean; before?: Set<string>; today?: string; opened?: boolean } = { presses: 0, before: new Set((first?.items ?? []).map((i) => i.id)), today: ask.today }
   const full: string[] = []
   const last = ask.last && ask.last > ask.date ? ask.last : ask.date
   const nights = ask.end ? Math.max(1, Math.round((Date.parse(ask.end) - Date.parse(ask.date)) / 86_400_000)) : 0

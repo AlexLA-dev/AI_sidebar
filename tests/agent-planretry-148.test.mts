@@ -66,3 +66,31 @@ test("34: no retry for anything else, nor with too little time left; a failed re
   assert.equal(ok.sent.length, 1)
   assert.equal(ok.p?.planRetried, undefined)
 })
+
+// Decision 37 (round 148: a plan ended in the platform's 504 at 30.6 s though its budget was 28 s): the whole plan runs under
+// one signal aborted just before its deadline — the function's own «deadline» error then, never the platform's; a cut
+// answer is asked again only when the time left can hold the second (twice the first's time).
+test("37: the plan's signal ends a call still running at the deadline — the function's own error, before the deadline", async () => {
+  const t0 = Date.now()
+  const err = await planTask(input, {
+    model: "m", effort: "medium", deadline: Date.now() + 2_500,
+    ask: (_c, o) => new Promise((_, reject) => o?.signal?.addEventListener("abort", () => reject(o.signal!.reason), { once: true }))
+  }).then(() => null, (e) => e)
+  assert.ok(err instanceof ActError && err.reason === "deadline", String(err))
+  assert.ok(Date.now() - t0 < 2_500, `${Date.now() - t0} ms`)
+})
+
+test("37: a cut answer with less time left than twice the first's — not asked again, the cut goes back", async () => {
+  let calls2 = 0
+  const err2 = await planTask(input, {
+    model: "m", effort: "medium", deadline: Date.now() + 11_000,
+    ask: async () => {
+      calls2++
+      await new Promise((r) => setTimeout(r, 4_000))
+      throw new ActError("cut", "cut", "{", 2500)
+    }
+  }).then(() => null, (e) => e)
+  // (11 s budget: the first took 4 s; 7 s left — above the 6 s minimum, below twice 4 s: no second ask.)
+  assert.equal(calls2, 1)
+  assert.equal((err2 as ActError).reason, "cut")
+})

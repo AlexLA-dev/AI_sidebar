@@ -48,13 +48,15 @@ const planned = (lang: Lang): AgentState => {
 }
 const reply = (call: Record<string, unknown>) => ({ ok: true, call: { why: "", ...call } as unknown as ToolCall, verdict: { cls: "free", reason: "click" } })
 
-test("36d/e: the set_dates line names the day the device pressed; no list's choice is pressed with it (four scripts)", async () => {
+test("36d/e: the device's day press is in the record (the line says the result alone on success); no list's choice is pressed (four scripts)", async () => {
   for (const lang of Object.keys(W) as Lang[]) {
     const t = salon(lang)
     t.replies.push(reply({ tool: "click", id: "c1" }), reply({ tool: "set_dates", date: "2026-12-04" }))
     const st = await drive(planned(lang), t.io)
     const line = st.log.find((l) => l.call.tool === "set_dates")?.result ?? ""
-    assert.ok(line.includes(`the device pressed «${W[lang].day}» itself`), `${lang}: ${line}`)
+    // (The director after round 148: on success the model's line says the result alone; the record keeps the press.)
+    assert.ok(!line.includes("the device pressed"), `${lang}: ${line}`)
+    assert.ok((st.deviceRecord ?? []).includes(W[lang].day), `${lang}: ${JSON.stringify(st.deviceRecord)}`)
     assert.equal(t.s.service, W[lang].rows[1], `${lang}: the chosen service stays the asked one`)
     assert.ok(!t.s.acts.some((a) => a.tool === "click" && a.id === "c0"), `${lang}: ${t.s.acts.map((a) => `${a.tool}#${a.id}`).join(" ")}`)
   }

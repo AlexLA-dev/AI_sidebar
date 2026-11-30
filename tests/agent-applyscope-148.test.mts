@@ -91,3 +91,47 @@ test("36: two same-labelled applies in the picker — none pressed (15 languages
     assert.deepEqual(s.presses, ["d4"], `${lang}: ${s.presses.join(", ")}`)
   }
 })
+
+// Decision 36 (f): a choose / select / confirm / ok word is the picker's apply only when its row carries no words but its
+// label and day or time words — a specialist's row («Анна · барбер · Выбрать», no price) in the picker's dialog never is.
+const F = {
+  ru: { day: "Пятница, 4 декабря", word: "Выбрать", who: "Анна, барбер" },
+  vi: { day: "Thứ Sáu, 4 tháng 12", word: "Chọn", who: "Anna, thợ cắt tóc" },
+  ko: { day: "12월 4일 (금)", word: "확인", who: "안나, 바버" },
+  zh_CN: { day: "12月4日 星期五", word: "确定", who: "安娜，理发师" }
+} as const
+
+function dialogPicker(lang: keyof typeof F, own: boolean) {
+  const w = F[lang]
+  const s = { day: "", presses: [] as string[] }
+  const map = (): PageMap => ({ url: "https://salon.example/venue", title: "Salon", lang, forms: [], more: 0, part: 1, parts: 1, text: "",
+    items: [
+      { id: "d4", role: "button", label: w.day, where: "dialog", ...(s.day ? { state: ["pressed"] } : {}) } as MapItem,
+      // (After the day press: a specialist's row with its own «choose», or the picker's own button under the day.)
+      ...(s.day ? [{ id: "x", role: "button", label: w.word, where: "dialog" } as MapItem] : []),
+      ...(s.day ? ["17:30", "18:30"].map((t) => ({ id: `t${t}`, role: "button", label: t, where: "dialog" }) as MapItem) : [])
+    ] } as PageMap)
+  const io: DatesIO = {
+    map: async () => map(),
+    press: async (item) => {
+      s.presses.push(item.id)
+      if (item.id === "d4") s.day = "2026-12-04"
+      return "done"
+    },
+    type: async () => "done",
+    stopped: async () => false,
+    rowOf: async (item) => (item.id === "x" ? (own ? `${w.day} ${w.word}` : `${w.who} ${w.word}`) : "")
+  }
+  return { io, s }
+}
+
+test("36f: a specialist's row «choose» in the picker's dialog is never its apply; the picker's own, with only the day beside it, is (four scripts)", async () => {
+  for (const lang of Object.keys(F) as Array<keyof typeof F>) {
+    const who = dialogPicker(lang, false)
+    await setDates(ask, who.io)
+    assert.deepEqual(who.s.presses, ["d4"], `${lang} specialist: ${who.s.presses.join(", ")}`)
+    const own = dialogPicker(lang, true)
+    await setDates(ask, own.io)
+    assert.deepEqual(own.s.presses, ["d4", "x"], `${lang} own: ${own.s.presses.join(", ")}`)
+  }
+})

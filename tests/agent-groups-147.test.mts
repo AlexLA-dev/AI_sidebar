@@ -90,7 +90,7 @@ function hands(lang: Lang, names: readonly string[], at: number, replies: Array<
       if (c.tool === "click" && c.id?.startsWith("g")) { opened.add(c.id); return { ok: true, note: "the page changed", changed: true } }
       if (c.tool === "rows") {
         const hit = at >= 0 && opened.has(`g${at}`)
-        return { ok: true, note: "rows", data: JSON.stringify({ rows: hit ? [{ text: `${LANGS[lang].asked} · 30 min · €25 · Choose`, id: "r9", label: "Choose" }] : [], groups: [], near: [], service: opened.size ? 5 : 0, words: 2, closed: names.map((n, i) => ({ id: `g${i}`, name: n })).filter((g) => !opened.has(g.id)) }) }
+        return { ok: true, note: "rows", data: JSON.stringify({ rows: hit ? [{ text: `${LANGS[lang].asked} · 30 min · €25 · Choose`, id: "r9", label: "Choose" }] : [], groups: [], near: [], service: opened.size * 2, words: 2, closed: names.map((n, i) => ({ id: `g${i}`, name: n })).filter((g) => !opened.has(g.id)) }) }
       }
       return { ok: true, note: "the page went on" }
     },
@@ -190,4 +190,75 @@ test("30: no to the closest row — the next card is the pressed row, as before;
   const su = await drive(planned("en"), u.x)
   assert.equal(su.pending?.serviceOther?.row, OTHER.en)
   assert.equal(su.serviceRows?.closest, undefined)
+})
+
+// ---- the director's question on decision 29 (round 148): a group press is classed like any press, and stays in the list
+
+test("29: a closed «group» that is a sign-in, a payment or a submit control is never pressed; the list's groups are (four scripts)", async () => {
+  const BAD: Record<Lang, string[]> = { en: ["Sign in", "Pay now"], ru: ["Войти", "Оплатить"], ja: ["ログイン", "支払う"], ar: ["تسجيل الدخول", "ادفع الآن"] }
+  for (const lang of Object.keys(LANGS) as Lang[]) {
+    const names = [...BAD[lang], ...LANGS[lang].groups]
+    // (The service's row behind the fourth name — «Haircuts»-like, index 4 in this list.)
+    const t = hands(lang, names, 4)
+    await drive(planned(lang), t.x)
+    assert.ok(!opens(t.acts).includes("g0") && !opens(t.acts).includes("g1"), `${lang}: ${opens(t.acts).join(", ")}`)
+    assert.ok(opens(t.acts).includes("g4"), `${lang}: ${opens(t.acts).join(", ")}`)
+  }
+})
+
+test("29 (hands): menus, filters, pop-ups, a form's toggle and a lone toggle are never closed groups — only the list's run (four scripts)", () => {
+  for (const lang of Object.keys(LANGS) as Lang[]) {
+    const g = LANGS[lang].groups
+    const doc = dom(`<h1>Salon</h1><h2>Services</h2>
+      <div class="bar"><button aria-expanded="false" aria-haspopup="menu">Sort</button><div role="listbox"><div aria-expanded="false" tabindex="0">Filters</div></div></div>
+      <form><button type="button" aria-expanded="false">Guests</button></form>
+      <section><div><button aria-expanded="false">More</button></div></section>
+      <div class="list">${g.map((n) => `<div class="grp"><h3>${n}</h3><div class="rows"></div></div>`).join("")}</div>`)
+    const names = lib.closedGroups(doc).map((x) => x.name)
+    assert.deepEqual(names, [...g], `${lang}: ${names.join(" | ")}`)
+  }
+})
+
+test("29 amended: the first group opened shows no service row — the run isn't a service list, nothing more of it is opened (four scripts)", async () => {
+  for (const lang of Object.keys(LANGS) as Lang[]) {
+    const t = hands(lang, ["Ils parlent de nous", "Qu'est-ce que Planity ?", "FAQ"], -1)
+    const act = t.x.act
+    ;(t.x as any).act = async (c: ToolCall) => {
+      const r: any = await act(c)
+      // (What opens is text, never a service row.)
+      if (c.tool === "rows" && r.data) { const d = JSON.parse(r.data); d.service = 0; r.data = JSON.stringify(d) }
+      return r
+    }
+    const st = await drive(planned(lang), t.x)
+    assert.deepEqual(opens(t.acts), ["g0"], `${lang}: ${opens(t.acts).join(", ")}`)
+    assert.ok(st.log.some((l) => /showed no service row: the device opens no more of these headings/.test(l.result ?? "")), lang)
+  }
+})
+
+test("29 (c), the probe's page: a plan word naming the kind of place («barber») that fits the venue's title isn't a service term — the groups are opened", async () => {
+  const acts: ToolCall[] = []
+  const opened = new Set<string>()
+  const x = {
+    map: async () => ({ url: "https://salon.example/neat-rivoli", title: "NEAT Rivoli - Barbershop", lang: "fr", more: 0, part: 1, parts: 1, forms: [], text: "Barbier › Paris › Paris 1er › NEAT Rivoli - Barbershop", items: [{ id: "1", role: "link", label: "NEAT Rivoli - Barbershop" }] }) as unknown as PageMap,
+    waitPage: async () => {},
+    act: async (c: ToolCall) => {
+      acts.push(c)
+      if (c.tool === "click" && c.id?.startsWith("g")) { opened.add(c.id); return { ok: true, note: "the page changed", changed: true } }
+      if (c.tool === "rows") {
+        const words = c.words ?? []
+        // (The breadcrumb names «Barbier»: a row for «barber», none for «coupe homme»; COUPE opened shows «Classic NEAT : Coupe».)
+        const crumbs = words.some((w) => /barb/i.test(w)) ? [{ id: "1", text: "Barbier Paris Paris 1er NEAT Rivoli - Barbershop", label: "NEAT Rivoli - Barbershop" }] : []
+        return { ok: true, note: "rows", data: JSON.stringify({ rows: crumbs, groups: [], near: opened.has("g0") ? [{ id: "r1", text: "Classic NEAT : Coupe 30min 35 € Choisir", label: "Choisir", score: 1 }] : [], service: opened.size * 2, words: 2, closed: [{ id: "g0", name: "COUPE" }, { id: "g1", name: "BARBE" }, { id: "g2", name: "FORFAITS" }] }) }
+      }
+      return { ok: true, note: "the page went on" }
+    },
+    ask: async () => ({ ok: true, call: { tool: "done", summary: "x", why: "" }, verdict: { cls: "free", reason: "read" } }),
+    save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 3, planning: false,
+    device: async () => ({ reminders: "yes", calendar: "none" }), rules: async () => DEFAULT_RULES, playbook: { get: async () => null, put: async () => {} }
+  } as unknown as RunnerIO
+  const st = newState("g149", "Prends-moi rendez-vous pour une coupe homme", "fr", "https://salon.example/neat-rivoli")
+  st.plan = { steps: [], questions: [], perms: [], self: [], prices: [], approved: true, booking: { kind: "appointment", date: "2026-12-04", personal: false, from: "09:00", until: "21:00", minutes: 45, match: ["coupe homme", "barber"] } } as never
+  await drive(st, x)
+  assert.ok(opens(acts).includes("g0"), `${opens(acts).join(", ")}`)
+  assert.ok(!acts.filter((a) => a.tool === "rows").some((a) => (a.words ?? []).includes("barber")), "«barber» fits the title: not a service term")
 })
