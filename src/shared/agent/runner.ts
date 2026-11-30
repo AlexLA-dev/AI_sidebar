@@ -185,6 +185,8 @@ export interface AgentState {
   stay?: { in: string; out?: string }
   // Decision 43 (c): the starts of an earliest-free stay the page showed unavailable (greyed, or found full by set_dates).
   fullStarts?: string[]
+  // Decision 46: a personal detail went in (a fill, or typing into a field of the person's).
+  detailTyped?: boolean
   // Round 150: the dial control matched no option for the person's number — said once.
   dialMissSaid?: boolean
   // Decision 24: the price limit's question was asked (the page showed no amount of its basis), and how many answers
@@ -693,6 +695,7 @@ async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict:
     ? `; the service chosen now is «${choosing.row.replace(/\s+/g, " ").slice(0, 70)}»${choosing.asked ? ` — the plan's service («${choosing.asked.slice(0, 40)}»): keep it and go on with its day and time` : ""}`
     : ""
   state.log.push({ call: logged, target: target ?? undefined, result: `${noteOf(result)}${chose}${byPlan ? " (allowed in the plan)" : ""}` })
+  if (result.ok && (call.tool === "fill" || verdict.reason === "personal" || verdict.reason === "fill")) state.detailTyped = true
   // Decision 43 (a): after the model's press or typing on a stay's date control, what the page holds now — the start and the
   // end by name (round 149: the press meant as the check-out landed as the check-in, and nothing said so).
   const stayB = state.plan?.booking
@@ -827,7 +830,7 @@ function goFree(state: AgentState, io: RunnerIO, map: PageMap, url: string, word
   const path = addressWords(url, false)
   const item = { id: NEW_TAB_ID, role: "link", label: path.replace(/^\S+\s?/, "") || words, href: mapHref(url, map.url) } as MapItem
   const m = { ...map, items: [...map.items.filter((i) => i.id !== NEW_TAB_ID), item] }
-  const v = classify({ tool: "go", id: NEW_TAB_ID, why: "" }, { map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) })
+  const v = classify({ tool: "go", id: NEW_TAB_ID, why: "" }, { map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped })
   return v.cls === "free"
 }
 
@@ -1296,7 +1299,7 @@ async function serviceRowsOn(state: AgentState, io: RunnerIO, map: PageMap): Pro
       for (const g of order) {
         const probe = { ...map, items: [...map.items.filter((i) => i.id !== g.id), { id: g.id, role: "button", label: g.name } as MapItem] }
         const c: ToolCall = { tool: "click", id: g.id, why: "" }
-        if (classify(c, { map: probe, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) }).cls !== "free") continue
+        if (classify(c, { map: probe, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped }).cls !== "free") continue
         const res = await io.act(c).catch(() => null)
         if (!res?.ok) continue
         opened.push(g.name)
@@ -1904,7 +1907,7 @@ async function walkEmptyDays(state: AgentState, io: RunnerIO, pressed: string): 
   // (Only a page that answers a day with its times: one that shows no time controls at all yet isn't «empty».)
   if (!map.items.some((i) => looksLikeSlot(i.label)) && !FULL_DAY.test(map.text)) return null
   const empty = [day]
-  const ctx = (m: PageMap) => ({ map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(m.url)), policy: io.policy, booking: bookingPlan(state) })
+  const ctx = (m: PageMap) => ({ map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(m.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped })
   for (let n = 0; n < WALK_DAYS; n++) {
     const next = offeredDays(map, win.first).find((o) => o.date > empty[empty.length - 1] && o.date <= win.last)
     if (!next) break
@@ -2456,7 +2459,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // layer's own control the classifier calls cookies_reject — never an accept, which stays the person's — once per
     // page address and three a task; when that changes nothing the banner is the model's, as before.
     if ((!io.planning || state.plan?.approved) && (state.cookieDevice ?? 0) < 3 && !(state.cookiePages ?? []).includes(map.url)) {
-      const ctx = { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) }
+      const ctx = { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped }
       const byReason = (reason: string) => map.items.find((i) => {
         if (i.where !== "dialog" || (i.role !== "button" && i.role !== "link")) return false
         const v = classify({ tool: "click", id: i.id, why: "" }, ctx)
@@ -2563,7 +2566,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     }
     const plan = planLine(state.plan)
     const reply = await io.ask({
-      task: { id: state.id, request: requestWithAnswers(state.request, state.plan), lang: state.lang, startHost: state.startHost, step: state.step, confirmedHere: confirmedOn(state, hostOf(map.url)), token: state.token, strongUsed: state.strongUsed, now: nowLine(), ...(here ? { device: here } : {}), ...(plan ? { plan } : {}), ...(state.rules ? { rules: state.rules } : {}), ...(state.calendar ? { calendar: state.calendar } : {}), ...(state.playbook ? { playbook: state.playbook } : {}), ...(state.venues ? { venues: venuesLine(state.venues) } : {}), ...(state.subject ? { subject: state.subject } : {}), ...(state.datesNone?.includes(pageKey(map.url)) ? { noDates: true } : {}) },
+      task: { id: state.id, request: requestWithAnswers(state.request, state.plan), lang: state.lang, startHost: state.startHost, step: state.step, confirmedHere: confirmedOn(state, hostOf(map.url)), detailTyped: !!state.detailTyped, token: state.token, strongUsed: state.strongUsed, now: nowLine(), ...(here ? { device: here } : {}), ...(plan ? { plan } : {}), ...(state.rules ? { rules: state.rules } : {}), ...(state.calendar ? { calendar: state.calendar } : {}), ...(state.playbook ? { playbook: state.playbook } : {}), ...(state.venues ? { venues: venuesLine(state.venues) } : {}), ...(state.subject ? { subject: state.subject } : {}), ...(state.datesNone?.includes(pageKey(map.url)) ? { noDates: true } : {}) },
       map: sent(map), log: noted(state), ...(state.refused ? { refused: state.refused } : {}), ...(state.data ? { data: state.data } : {}), keys
     })
     state.refused = undefined
@@ -2982,7 +2985,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // (Decision 25–26, amended: a date action of the model's own — a day control pressed, a date field typed — ends what
     // the device's last day press stood for.)
     if (state.dayByPress && seenItem && (call.tool === "click" || call.tool === "type" || call.tool === "select") && (seenItem.type === "date" || isDateLabel(seenItem.label))) state.dayByPress = undefined
-    const device = classify(call, { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) })
+    const device = classify(call, { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped })
     let verdict = stricter(reply.verdict, device)
     // (Decision 19g: a service row that isn't the plan's named service, which no answer of the person names: a card —
     // «the page has no X. Choose Y instead?» — never the plan's permission, never a refusal.)
@@ -3333,7 +3336,7 @@ async function pressAlso(state: AgentState, io: RunnerIO, also: NonNullable<Tool
     const item = map?.items.find((i) => i.id === a.id)
     if (!map || !item) return
     const call: ToolCall = { tool: "click", id: a.id, why: a.why ?? "", expect: { label: item.label, role: item.role, ...(item.lock ? { lock: item.lock } : {}) } }
-    const v = classify(call, { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) })
+    const v = classify(call, { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped })
     if (v.cls !== "free" || looksLikeSlot(item.label)) return
     // A menu the press before opened isn't pressed again in the batch (it would close: 126 stand, a colour list opened
     // and shut by the same batch, four steps in a row).
@@ -3443,7 +3446,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   // A stay's nights: from the plan's check-out, else the request's own «2 nights» (a window's plan has no check-out).
   const nights = b.dateEnd ? Math.max(1, Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000)) : DAY_KINDS.has(b.kind) ? nightsIn(state.request) : 0
   let current = map
-  const ctx = (m: PageMap) => ({ map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(m.url)), policy: io.policy, booking: bookingPlan(state) })
+  const ctx = (m: PageMap) => ({ map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(m.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped })
   // (Decision 36 (e): the device never presses a list's choice while setting dates — a control that isn't a day or a time
   // whose row has a price or a duration.)
   const listChoice = async (item: MapItem): Promise<boolean> => {

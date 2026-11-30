@@ -363,6 +363,8 @@ export interface StepOptions {
   model: string
   startHost: string
   confirmedHere: boolean
+  // Decision 46: the device says a personal detail was typed in this task (unknown keeps a picker's apply a card).
+  detailTyped?: boolean
   signal?: AbortSignal
   // Steps that change something are checked against the request (off for measuring the driver alone).
   check?: boolean
@@ -403,7 +405,8 @@ export async function nextStep(input: StepInput, opts: StepOptions): Promise<Ste
       policy: { amazon: config.agent.blockAmazon, block: config.agent.blockHosts, allow: config.agent.allowHosts },
       // (Decision 16: the approved plan books something — its line says so. The device classes with its own state too,
       // and the stricter of the two goes.)
-      booking: /(^|\n)booking: (table|appointment|stay|rental|slot|ticket)\b/.test(input.plan ?? "")
+      booking: /(^|\n)booking: (table|appointment|stay|rental|slot|ticket)\b/.test(input.plan ?? ""),
+      ...(opts.detailTyped === false ? { detailTyped: false } : {})
     })
     const item = itemById(input.map, call.id)
     const target = item ? `${item.role} "${item.label.slice(0, 80)}"` : null

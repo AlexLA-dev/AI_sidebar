@@ -130,7 +130,7 @@ export default async (req: Request, context: Context): Promise<Response> => {
       ]))
       return json({ ok: true, plan: p.plan, token, left, stepsLeft: Math.max(0, maxSteps - stepsUsed), ...(measuring ? { model: named ?? a.planModel, effort: effort ?? a.effort, deploy, cost: Math.round(spent * 1e6) / 1e6, output: p.usage.reduce((n, u) => n + u.output, 0), thinking: p.usage.reduce((n, u) => n + (u.thinking ?? 0), 0), retried: !!p.retried, planRetried: p.planRetried ?? null, planMs: Date.now() - started } : {}) })
     }
-    out = await nextStep(input, { model, startHost, confirmedHere: task.confirmedHere === true, signal: req.signal, fallback: a.strongModel, effort })
+    out = await nextStep(input, { model, startHost, confirmedHere: task.confirmedHere === true, detailTyped: task.detailTyped === false ? false : task.detailTyped === true ? true : undefined, signal: req.signal, fallback: a.strongModel, effort })
   } catch (err) {
     const reason = err instanceof ActError ? err.reason : "error"
     console.error("[cf] act failed:", err instanceof Error ? err.message : err)

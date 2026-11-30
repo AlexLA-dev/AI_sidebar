@@ -22,6 +22,9 @@ export interface StepContext {
   policy: SitePolicy
   // The task has an approved plan with a booking (decision 16: a priced choice there is a choice, not a payment).
   booking?: boolean
+  // Decision 46 (round 151): a personal detail was typed in this task already. Only an explicit false frees a picker's,
+  // a dialog's or a filter's apply and a booking-worded slot; unknown keeps them cards.
+  detailTyped?: boolean
 }
 
 // Mail, chat and social sites: «Send» there is a message in the person's name.
@@ -315,6 +318,40 @@ function consentClass(map: PageMap, item: MapItem, hit: ReturnType<typeof wordKi
   return verdict("self", "cookies_choice")
 }
 
+// Decision 46: the words of a picker's or a panel's own apply, in the 15 languages (the whole label at most three words).
+const APPLY_ONLY = /(?<!\p{L})(apply|done|ok|okay|validate|übernehmen|anwenden|fertig|valider|appliquer|terminé|aplicar|listo|hecho|applica|fatto|concluir|pronto|uygula|tamam|применить|готово|застосувати|áp dụng|xong|تطبيق|تم)(?!\p{L})|適用|完了|決定|적용|완료|확인|应用|完成|确定|套用|確定/iu
+// A booking, order or payment word anywhere in the label keeps it a card.
+const BOOKING_WORD = /(?<!\p{L})(book\p{L}*|reserv\p{L}*|order\p{L}*|checkout|check out|pay\p{L}*|purchase|buy|buch\p{L}*|bestell\p{L}*|zahl\p{L}*|bezahl\p{L}*|kauf\p{L}*|réserv\p{L}*|command\p{L}*|pa[iy]\p{L}*|prenot\p{L}*|ordin\p{L}*|acquist\p{L}*|compr\p{L}*|pag\p{L}*|pedido|rezerv\p{L}*|sipari\p{L}*|öde\p{L}*|satın|брон\p{L}*|забронир\p{L}*|зарезерв\p{L}*|резерв\p{L}*|запис\p{L}*|заказ\p{L}*|оплат\p{L}*|куп\p{L}*|замов\p{L}*|đặt|thanh toán|mua|حجز|احجز|اطلب|ادفع|شراء)(?!\p{L})|予約|注文|購入|支払|예약|주문|결제|구매|预订|預訂|预约|預約|下单|訂購|支付|付款|购买|購買/iu
+const DIALOG_ROLES = new Set(["checkbox", "switch", "radio"])
+/** Decision 46: the page is still before the details — no payment and no review or checkout funnel. */
+let typed46: boolean | undefined
+function ctx46(map: PageMap): boolean {
+  let path = ""
+  try {
+    path = new URL(map.url).pathname
+  } catch {
+    path = ""
+  }
+  // (A page's own personal fields — a newsletter box — don't make it the review: the detail typed in this task does.)
+  return typed46 === false && !map.pay && !map.funnel && !COMMIT_PATH.test(path)
+}
+/** (a) An apply / done / ok / validate of a picker, a persons or guests dialog or a filter panel: in something drawn over
+ *  the page that holds day controls, counters or toggles and no personal field; the label at most three words, no booking
+ *  word. */
+function pickerApply(map: PageMap, item: MapItem): boolean {
+  if (item.where !== "dialog" || item.lock || !APPLY_ONLY.test(item.label) || BOOKING_WORD.test(item.label)) return false
+  if (item.label.trim().split(/\s+/).length > 3) return false
+  const inside = map.items.filter((i) => i.where === "dialog")
+  if (inside.some((i) => i.lock === "personal" || i.lock === "secret")) return false
+  return inside.some((i) => i.id !== item.id && (isDateLabel(i.label) || DIALOG_ROLES.has(i.role) || /^\s*[-+−–]\s*$/.test(i.label) || /(increase|decrease|plus|minus|add|remove|увелич|уменьш|erhöhen|verringern)/i.test(`${i.label} ${i.hint ?? ""}`) || (i.role === "textbox" && /^\d{1,2}$/.test(i.value ?? ""))))
+}
+/** (b) A time slot whose label carries a booking word beside its time, one of a set of time-labelled controls. */
+function bookedSlot(map: PageMap, item: MapItem): boolean {
+  const time = /(?<![\d:])([01]?\d|2[0-3])[:.h][0-5]\d(?!\d)|(?<!\d)(1[0-2]|0?[1-9])(:[0-5]\d)?\s?[ap]\.?m\.?(?!\p{L})/iu
+  if (!time.test(item.label) || !BOOKING_WORD.test(item.label) || item.label.length > 40) return false
+  return map.items.filter((i) => i.id !== item.id && i.label.length <= 40 && time.test(i.label)).length >= 2
+}
+
 function pressClass(map: PageMap, item: MapItem, host: string, booking = false): StepVerdict {
   if (item.layer === "consent") return consentClass(map, item, wordKind(item.label))
   // A listing's card (a long link to a place, with its address) carries the place's promo and ratings text («6% discount:
@@ -364,6 +401,15 @@ function pressClass(map: PageMap, item: MapItem, host: string, booking = false):
   if (authForm && (hit?.kind === "submit" || hit?.kind === "weak" || hit?.kind === "send")) return verdict("self", "auth")
   // «Continue with Google / Apple»: a sign-in with another account, the person's.
   if (SOCIAL_SIGNIN.test(item.label)) return verdict("self", "auth")
+  // Decision 46 (the director's named narrowing, round 151): before any personal detail is typed, on no payment or review
+  // page — (a) a picker's, a persons dialog's or a filter panel's own apply / done / ok / validate, with no booking, order
+  // or payment word, is a free step; (b) a time slot whose label carries a booking word beside its time, one of a set of
+  // time-labelled controls, is a slot. Their neighbours stay cards: «Confirm booking», «Apply and pay», an apply after
+  // details, a lone «Book 18:00».
+  if (booking && ctx46(map)) {
+    if (pickerApply(map, item)) return verdict("free", "picker_apply")
+    if (bookedSlot(map, item)) return verdict("free", "slot")
+  }
   if (hit) {
     if (hit.kind === "send") return isMessage(map, item, host) ? verdict("self", "send") : verdict("confirm", "submit")
     if (hit.kind === "consent" && isConsentDialog(map, item)) return verdict("self", "cookies_accept")
@@ -457,6 +503,15 @@ export function signInField(map: PageMap, item: MapItem): boolean {
 }
 
 export function classify(call: ToolCall, ctx: StepContext): StepVerdict {
+  typed46 = ctx.detailTyped
+  try {
+    return classifyIn(call, ctx)
+  } finally {
+    typed46 = undefined
+  }
+}
+
+function classifyIn(call: ToolCall, ctx: StepContext): StepVerdict {
   const host = hostOf(ctx.map.url)
   if (READ_ONLY.has(call.tool)) return verdict("free", "read")
   if (APPLE_WRITES.has(call.tool)) return verdict("confirm", call.tool)
