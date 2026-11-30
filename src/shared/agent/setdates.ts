@@ -65,7 +65,7 @@ const APPLY = /^\s*(apply|done|ok|select dates|confirm dates|save dates|прим
 // A picker's «next month» (its words, or what the page's code calls a wordless arrow).
 const NEXT = /(next month|next|›|»|→|>|следующ|далее|наступн|nächst|weiter|suivant|siguiente|successiv|próximo|seguinte|sonraki|次の月|次へ|다음|下个月|下一|下月|التالي|tiếp|chevron-?right|arrow-?right)/iu
 // A picker's month arrow by its words: a month word with «next», or an arrow sign (15 languages).
-const NEXT_MONTH = /(next month|nächste[rn]? monat|mois suivant|mes siguiente|mese successivo|próximo mês|sonraki ay|следующий месяц|наступний місяць|tháng sau|tháng tiếp|الشهر التالي|^\s*[›»→>]\s*$)|翌月|次の月|다음 달|下个月|下一个月|下月|下個月/iu
+const NEXT_MONTH = /(next (month|week)|nächste[rn]? (monat|woche)|(mois|semaine) suivante?|(mes|semana) siguiente|(mese|settimana) successiv[oa]|próxim[oa] (mês|semana)|sonraki (ay|hafta)|следующ(ий месяц|ая неделя)|наступн(ий місяць|ий тиждень)|(tháng|tuần) (sau|tiếp)|(الشهر|الأسبوع) التالي|^\s*[›»→>]\s*$)|翌月|次の月|翌週|次の週|다음 달|다음 주|下个月|下一个月|下月|下個月|下一周|下周|下週/iu
 // A control that opens the dates: its words name the dates or the check-in. (Round 150, decision 38 from the replay: whole
 // words — «Datenschutz», «Standortdaten» held «date»; a German compound ending in «datum» and the Turkish and Slavic
 // endings stay; the scripts written without spaces keep the word as it is.)

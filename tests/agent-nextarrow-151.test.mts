@@ -24,6 +24,6 @@ test("a booking flow's «Next: …» step is never the month arrow (four scripts
 })
 
 test("the picker's own arrow still turns the month (four scripts)", async () => {
-  for (const label of ["Next month", "다음 달", "次の月", "›"]) assert.ok((await run([{ label }])).includes(label), label)
+  for (const label of ["Next month", "다음 달", "次の月", "›", "Vai alla settimana successiva", "Следующая неделя"]) assert.ok((await run([{ label }])).includes(label), label)
   assert.ok((await run([{ label: "Next", where: "dialog" }])).includes("Next"), "a bare «Next» inside the picker")
 })
