@@ -70,3 +70,8 @@ test("an opener labelled with its start word and the whole stay holds both ends 
   // One day under the start word stays the start alone.
   assert.deepEqual(heldDates(page([{ label: "Check-in, 4 Dec 2026" }, { label: "Check-out" }]), "2026-12-04").start, "2026-12-04")
 })
+
+test("a range end's or start's own word is never a month: «Check-out» isn't October (four scripts)", async () => {
+  const { dayOf } = await import("../src/shared/agent/dates.ts")
+  for (const [l, d] of [["Thursday, 3 December 2026, Check-out date", "2026-12-03"], ["Check-out, 4 dic 2026", "2026-12-04"], ["Выезд: 4 дек. 2026", "2026-12-04"], ["チェックアウト 2026年12月4日", "2026-12-04"]]) assert.equal(dayOf(l, "2026-12-01"), d, l)
+})

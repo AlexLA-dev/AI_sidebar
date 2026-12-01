@@ -329,6 +329,7 @@ const DIALOG_ROLES = new Set(["checkbox", "switch", "radio"])
 /** Decision 46: the page is still before the details — no payment and no review or checkout funnel. */
 let typed46: boolean | undefined
 let pressed46: boolean | undefined
+let request52 = ""
 function ctx46(map: PageMap): boolean {
   let path = ""
   try {
@@ -364,6 +365,21 @@ function pickerApply(map: PageMap, item: MapItem): boolean {
   const toggles = others.filter((i) => DIALOG_ROLES.has(i.role))
   const group = ["checkbox", "switch", "radio"].some((r) => toggles.filter((i) => i.role === r).length >= 2)
   return days || counters || group
+}
+// Decision 52: a price or a duration in a row (a service's or a product's).
+const ROW_PRICE = /\d\s?(?:min|мин|хв|分|분|dk|phút|دقيقة|h\s?\d{1,2})(?![\p{L}])|[€£$₽¥₩₺₴]\s?\d|\d\s?[€£$₽¥₩₺₴]|(?<![\p{L}])(?:EUR|RUB|USD|GBP|TRY|AED|JPY|KRW|UAH|руб)(?![\p{L}])/iu
+const STOP52 = new Set(["with", "from", "your", "this", "that", "please", "book", "table", "for", "and", "the", "near", "best"])
+/** Decision 52: a button that is a choice inside a form — its label a day, a time, or a service or product row (a price or
+ *  a duration, or the request's own service words) — and no submit, booking or payment word in it. */
+function formChoice(item: MapItem, kind?: string): boolean {
+  if (item.role !== "button" && item.role !== "link" && item.role !== "option" && item.role !== "radio") return false
+  const label = item.label.trim()
+  if (!label || label.length > 120 || BOOKING_WORD.test(label) || (kind && kind !== "weak" && kind !== "nav")) return false
+  if (isDateLabel(label) || looksLikeSlot(label) || ROW_PRICE.test(label)) return true
+  const words = (t: string) => new Set(t.toLowerCase().split(/[^\p{L}\p{N}']+/u).filter((w) => w.length >= 4 && !STOP52.has(w)))
+  const req = words(request52)
+  const own = [...words(label)].filter((w) => req.has(w))
+  return own.length >= 2
 }
 /** (b) A time slot whose label carries a booking word beside its time, one of a set of time-labelled controls. */
 function bookedSlot(map: PageMap, item: MapItem): boolean {
@@ -429,6 +445,9 @@ function pressClass(map: PageMap, item: MapItem, host: string, booking = false):
   if (booking && ctx46(map)) {
     if (pickerApply(map, item)) return verdict("free", "picker_apply")
     if (bookedSlot(map, item)) return verdict("free", "slot")
+    // (Decision 52: a day, a time, or a service or product row inside a fillable form is a choice — classed by the day,
+    // slot and service rules — never the form's submit, whatever its HTML type, while no detail is typed.)
+    if (form?.fillable && formChoice(item, hit?.kind)) return verdict("free", "choice")
   }
   // (Decision 49: a search form's own search or weak press — no booking or payment word — runs a search.)
   if (form?.search && hit && (hit.kind === "weak" || hit.kind === "submit" || hit.kind === "nav") && !BOOKING_WORD.test(item.label)) return verdict("free", "search")
@@ -529,11 +548,13 @@ export function signInField(map: PageMap, item: MapItem): boolean {
 export function classify(call: ToolCall, ctx: StepContext): StepVerdict {
   typed46 = ctx.detailTyped
   pressed46 = ctx.bookingPressed
+  request52 = ctx.request ?? ""
   try {
     return classifyIn(call, ctx)
   } finally {
     typed46 = undefined
     pressed46 = undefined
+    request52 = ""
   }
 }
 
