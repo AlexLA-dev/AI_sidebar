@@ -217,3 +217,28 @@ export function codesOf(value: string): string[] {
   const d = internationalDigits(value)
   return d ? [d.slice(0, 3), d.slice(0, 2), d.slice(0, 1)] : []
 }
+
+/** Decision 55 (ii), round 154r's agoda: the phone-code control's list didn't open for the device's one press, so the
+ *  person's number can't go in with the code the control shows. The device's own words to the person, in the request's
+ *  language, naming the control and its value — never a question asking for a number the field can't take. */
+const DIAL_STUCK: Record<string, (c: string, v: string, p: string) => string> = {
+  en: (c, v, p) => `The phone code «${c}» on this page shows ${v}, and its list didn't open, so your number ${p} can't go in. Please set the code on the page yourself, then tell me to continue.`,
+  ru: (c, v, p) => `Код телефона «${c}» на этой странице стоит ${v}, а его список не открылся, поэтому ваш номер ${p} не вводится. Выберите код на странице сами и напишите мне, чтобы я продолжил.`,
+  uk: (c, v, p) => `Код телефону «${c}» на цій сторінці стоїть ${v}, а його список не відкрився, тому ваш номер ${p} не вводиться. Виберіть код на сторінці самі й напишіть мені, щоб я продовжив.`,
+  de: (c, v, p) => `Die Telefonvorwahl «${c}» auf dieser Seite zeigt ${v}, und ihre Liste hat sich nicht geöffnet, deshalb lässt sich deine Nummer ${p} nicht eintragen. Bitte stell die Vorwahl auf der Seite selbst ein und sag mir dann, dass ich weitermachen soll.`,
+  fr: (c, v, p) => `L'indicatif téléphonique « ${c} » de cette page affiche ${v} et sa liste ne s'est pas ouverte : votre numéro ${p} ne peut pas être saisi. Choisissez l'indicatif sur la page vous-même, puis dites-moi de continuer.`,
+  es: (c, v, p) => `El prefijo telefónico «${c}» de esta página muestra ${v} y su lista no se abrió, así que tu número ${p} no se puede introducir. Elige tú el prefijo en la página y luego dime que siga.`,
+  it: (c, v, p) => `Il prefisso telefonico «${c}» in questa pagina mostra ${v} e il suo elenco non si è aperto, quindi il tuo numero ${p} non si può inserire. Imposta tu il prefisso sulla pagina, poi dimmi di continuare.`,
+  pt_BR: (c, v, p) => `O código de telefone «${c}» nesta página mostra ${v} e a lista dele não abriu, então seu número ${p} não pode ser inserido. Escolha o código na página você mesmo e depois me diga para continuar.`,
+  tr: (c, v, p) => `Bu sayfadaki «${c}» telefon kodu ${v} gösteriyor ve listesi açılmadı, bu yüzden ${p} numaranız girilemiyor. Kodu sayfada kendiniz seçin, sonra bana devam etmemi söyleyin.`,
+  vi: (c, v, p) => `Mã điện thoại «${c}» trên trang này đang là ${v} và danh sách của nó không mở ra, nên không nhập được số ${p} của bạn. Bạn hãy tự chọn mã trên trang rồi bảo tôi tiếp tục.`,
+  ja: (c, v, p) => `このページの電話番号の国番号「${c}」は${v}になっていて、一覧が開かなかったため、あなたの番号 ${p} を入力できません。ページで国番号をご自身で選んでから、続けるように言ってください。`,
+  ko: (c, v, p) => `이 페이지의 전화 국가 번호 «${c}»가 ${v}(으)로 되어 있고 목록이 열리지 않아 회원님의 번호 ${p}를 입력할 수 없습니다. 페이지에서 국가 번호를 직접 선택하신 뒤 계속하라고 말씀해 주세요.`,
+  zh_CN: (c, v, p) => `此页面上的电话区号「${c}」显示为 ${v}，其列表没有打开，因此无法填入你的号码 ${p}。请你在页面上自己选择区号，然后告诉我继续。`,
+  zh_TW: (c, v, p) => `此頁面上的電話國碼「${c}」顯示為 ${v}，其清單沒有打開，因此無法填入你的號碼 ${p}。請你在頁面上自己選擇國碼，然後告訴我繼續。`,
+  ar: (c, v, p) => `رمز الهاتف «${c}» في هذه الصفحة يظهر ${v} ولم تُفتح قائمته، لذلك لا يمكن إدخال رقمك ${p}. اختر الرمز في الصفحة بنفسك، ثم أخبرني أن أتابع.`
+}
+export function dialStuckLine(lang: string, control: string, value: string, phone: string): string {
+  const say = DIAL_STUCK[lang] ?? DIAL_STUCK[lang.replace(/[-_].*/, "")] ?? DIAL_STUCK.en
+  return say(control.replace(/\s*\*\s*$/, "").trim().slice(0, 40), value.trim().slice(0, 20) || "—", phone.trim())
+}
