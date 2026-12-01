@@ -43,7 +43,7 @@ function engine(lang: Lang, full: number[], first: [number, number] | null) {
   const w = L[lang]
   const s = { picked: (first ?? []) as number[], acted: [] as string[] }
   const map = (): PageMap => page([
-    ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ id: `d${n}`, role: "button", label: full.includes(n) ? `${w.d(n)}, ${w.full}` : w.d(n), ...(full.includes(n) ? { state: ["disabled"] } : {}), ...(s.picked.includes(n) ? { state: ["selected"] } : {}) })),
+    ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ id: `d${n}`, role: "button", label: full.includes(n) ? `${w.d(n)}, ${w.full}` : w.d(n), ...(full.includes(n) ? { state: ["disabled"] } : {}), ...(s.picked.includes(n) ? { state: ["selected"] } : {}) }) as Partial<MapItem>),
     { id: "go", label: w.confirm }
   ], s.picked.length === 2 ? w.held(s.picked[0], s.picked[1]) : "")
   const act = async (c: ToolCall) => {
