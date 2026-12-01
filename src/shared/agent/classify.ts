@@ -353,7 +353,8 @@ function pickerApply(map: PageMap, item: MapItem): boolean {
   if (inside.some((i) => i.lock === "personal" || i.lock === "secret")) return false
   // A booking, order or payment word anywhere in the dialog's own text — its heading, its lines, any control in it — keeps
   // the apply a card («Reserve this table? ☐ Send me reminders [OK]»).
-  const over = map.text.split("\n").filter((l) => l.startsWith("[over the page]")).join("\n")
+  // (Round 151: the map's own marker «[over the page]» isn't the dialog's text — its «page» read as a payment word, pag….)
+  const over = map.text.split("\n").filter((l) => l.startsWith("[over the page]")).map((l) => l.slice("[over the page]".length)).join("\n")
   if (inside.some((i) => BOOKING_WORD.test(`${i.label} ${i.hint ?? ""}`)) || BOOKING_WORD.test(over)) return false
   const others = inside.filter((i) => i.id !== item.id)
   const days = others.some((i) => isDateLabel(i.label))

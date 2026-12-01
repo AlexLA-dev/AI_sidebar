@@ -50,3 +50,13 @@ test("46 (a) tightened: after a time slot or a book / reserve press, any dialog'
     assert.equal(v(filters, w.apply), "free/picker_apply", `${lang} a filter panel of three`)
   }
 })
+
+test("the map's own «[over the page]» marker isn't the dialog's text: a guests dialog's apply stays free (four scripts)", () => {
+  for (const lang of Object.keys(W) as Lang[]) {
+    const w = W[lang]
+    const guests = map([{ label: w.adults, role: "textbox", where: "dialog", value: "2" }, { label: w.ok, where: "dialog" }], `[over the page] ${w.adults} 2 ${w.ok}`)
+    assert.equal(v(guests, w.ok), "free/picker_apply", `${lang} the marker`)
+    // The dialog's own booking question still keeps it a card.
+    assert.notEqual(v(map([{ label: w.adults, role: "textbox", where: "dialog", value: "2" }, { label: w.ok, where: "dialog" }], `[over the page] ${w.q} ${w.adults} 2`), w.ok), "free/picker_apply", `${lang} the question`)
+  }
+})
