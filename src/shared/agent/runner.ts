@@ -611,7 +611,10 @@ async function phoneOtherOption(state: AgentState, io: RunnerIO, fieldId: string
   // (The same order as the first choice — the device's region, then the code's main territory — never the refused one.)
   const map0 = await io.map({}).catch(() => null)
   const refusedNow = map0?.items.find((i) => i.id === d.dialId)?.value
-  if (refusedNow) state.dialRefused = [...new Set([...(state.dialRefused ?? []), refusedNow])]
+  // (Round 155's stand, ru: a code combobox shows only «+1», not the entry it holds — the entry the device chose, refused
+  // with it, is avoided too, or the same country came back.)
+  const chosenBefore = state.dialOwned?.dialId === d.dialId ? state.dialOwned.option : undefined
+  state.dialRefused = [...new Set([...(state.dialRefused ?? []), ...(refusedNow ? [refusedNow] : []), ...(chosenBefore ? [chosenBefore] : [])])]
   const r = await io.act({ tool: "dial", id: d.dialId, codes: [d.digits ?? d.code ?? ""], names: dialNames(codesOf(`+${d.digits ?? d.code ?? ""}`), deviceRegion(), map0?.lang ?? ""), keep: false, avoid: state.dialRefused ?? [], why: "", expect: { label: d.dialLabel, role: d.dialRole } }).catch(() => null)
   if (!r?.ok) return null
   const chosenOpt = r.data ? (JSON.parse(r.data) as DialChoice).chosen : option
@@ -619,8 +622,9 @@ async function phoneOtherOption(state: AgentState, io: RunnerIO, fieldId: string
   const before = await io.map({}).catch(() => null)
   const field = before?.items.find((i) => i.id === fieldId)
   const t = await io.act({ tool: "type", id: fieldId, text: d.national, mode: "replace", why: "", leave: true }).catch(() => null)
-  // (15d: the page's message was about the field before this change.)
-  if (before && field) state.staleFix = { fieldId, label: field.label, kind: contactField(field) ?? "field", msg: fieldMessages(before), to: chosenOpt }
+  // (15d: the page's message was about the field before this change — only when the country did change: the same one chosen
+  // again isn't a change, and the page's message about it is current.)
+  if (before && field && chosenOpt !== chosenBefore) state.staleFix = { fieldId, label: field.label, kind: contactField(field) ?? "field", msg: fieldMessages(before), to: chosenOpt }
   return t ? { ...t, note: `${t.note ?? "typed"} (the page marked the phone invalid: the device chose «${chosenOpt.slice(0, 40)}», the other country of its code, and typed it again)` } : null
 }
 

@@ -189,7 +189,11 @@ export function chooseDial(options: Array<{ label: string; value?: string; code?
   // without their marks, ё as е, É as E, both sides alike; the first +1 entry, Canada, had been taken instead.)
   const low = (s: string) => s.toLocaleLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
   const kept = keep && selected && !avoid.has(selected) ? pool.find((o) => o.label === selected || o.value === selected) : undefined
-  const named = names.map((n) => pool.find((o) => low(o.label).includes(low(n)) || (n.startsWith("-") && (low(o.value ?? "").endsWith(low(n)) || low(o.iso ?? "") === low(n.slice(1)))))).find(Boolean)
+  // (Round 155's stand, ru: the device's «Соединенные Штаты Америки» against the page's «Соединенные Штаты +1» — a name
+  // matches the option's name either way, whole words from its start, the code left out.)
+  const bare = (s: string) => low(s).replace(/\(?\s*\+\s?\d[\d\s-]*\)?/g, " ").replace(/\s+/g, " ").trim()
+  const sameName = (label: string, n: string) => { const a = bare(label), b = bare(n); return !!a && !!b && (a.includes(b) || (a.length >= 4 && (b === a || b.startsWith(`${a} `))) || (a.length >= 2 && /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(a) && b.startsWith(a))) }
+  const named = names.map((n) => pool.find((o) => (!n.startsWith("-") && sameName(o.label, n)) || (n.startsWith("-") && (low(o.value ?? "").endsWith(low(n)) || low(o.iso ?? "") === low(n.slice(1)))))).find(Boolean)
   const pick = kept ?? named ?? pool[0]
   return { code, chosen: pick.label, others: withCode.filter((o) => o !== pick).map((o) => o.label) }
 }
