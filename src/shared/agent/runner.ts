@@ -1428,9 +1428,24 @@ export function dateControlShown(map: PageMap): boolean {
 /** Decision 43 (c): why the booking's press waits on an earliest-free stay (a stay whose dates the request doesn't fix):
  *  the page holds a start later than the request's first day, and the earlier starts weren't shown unavailable — or null.
  *  The person's own answer naming the later start lets it through. */
+/** Decision 53: an earliest-free booking by days — a window's plan (its first stay's end, if any, isn't a fixed stay),
+ *  or a day with no end. */
+export function earliestFree(b: PlanBooking): boolean {
+  return (!!b.window && b.window !== "none") || !b.dateEnd
+}
+
+/** Decision 53 (b, d): the window's first start the device hasn't recorded unavailable by the page's own sign. */
+export function firstOpenStart(state: AgentState, b: PlanBooking, until: string): string {
+  let d = b.date!
+  while (d < until && (state.fullStarts ?? []).includes(d)) d = addDays(d, 1)
+  return d
+}
+
 export function laterStart(state: AgentState, map: PageMap): string | null {
   const b = state.plan?.booking
-  if (!b?.date || b.dateEnd || !DAY_KINDS.has(b.kind)) return null
+  // (Decision 53 (a), the director after r152r-w2: a window's plan may carry its first stay's end — the window is still
+  // earliest-free, and its start is checked as any.)
+  if (!b?.date || !DAY_KINDS.has(b.kind) || !earliestFree(b)) return null
   const held = heldDates(map, b.date)
   const start = held.start ?? state.stay?.in
   if (!start || start <= b.date) return null
@@ -1439,7 +1454,7 @@ export function laterStart(state: AgentState, map: PageMap): string | null {
   for (let d = b.date; d < start && earlier.length < 31; d = addDays(d, 1)) earlier.push(d)
   const open = earlier.filter((d) => !(state.fullStarts ?? []).includes(d))
   if (!open.length) return null
-  const nights = held.end ? Math.max(1, Math.round((Date.parse(held.end) - Date.parse(start)) / 86_400_000)) : nightsIn(state.request) || 1
+  const nights = held.end ? Math.max(1, Math.round((Date.parse(held.end) - Date.parse(start)) / 86_400_000)) : b.dateEnd ? Math.max(1, Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000)) : nightsIn(state.request) || 1
   const span = open.length === 1 ? dayWords(open[0]) : `${dayWords(open[0])} to ${dayWords(open[open.length - 1])}`
   return `this ${b.kind} starts ${dayWords(start)}, later than the request's first day (${dayWords(b.date)}), and the page never showed ${span} unavailable as a start for ${nights} night${nights === 1 ? "" : "s"}: the earliest free stay comes first — set the dates from ${dayWords(open[0])} (set_dates) and read what the page answers, or ask_user with what the page shows`
 }
@@ -1540,7 +1555,7 @@ function stayWords(s: { in: string; out?: string }): string {
  *  date form's own search or apply, a cookie layer's, a read or a close. */
 export function stayGuarded(state: AgentState, map: PageMap, item: MapItem, device: StepVerdict): boolean {
   const b = state.plan?.booking
-  if (!b || !DAY_KINDS.has(b.kind) || !(state.staySet || state.sawDate || (state.replies ?? []).length)) return false
+  if (!b || !DAY_KINDS.has(b.kind) || !(state.staySet || state.sawDate || (state.replies ?? []).length || (earliestFree(b) && entryPress(item)))) return false
   if (item.layer === "consent" || isDateLabel(item.label) || opensPicker(map, item) || item.type === "date") return false
   // (The date form's own search or apply, and a picker's month or week arrows: they set or show the days.)
   if (APPLY_SEARCH.test(item.label) || PICKER_NAV.test(item.label)) return false
@@ -3385,7 +3400,9 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       }
       // Decision 43 (c): an earliest-free stay that starts later than the window's first day, while the page never showed the
       // earlier starts unavailable: refused (hard, the days class) — the earlier starts are set first, or the person asked.
-      const late = entering ? null : laterStart(state, map)
+      // (Decision 53, the director after r152r-w2: the booking's press and every entering press go only for a start the device
+      // verified — no entering exemption.)
+      const late = laterStart(state, map)
       if (late) {
         rule(state, "days_earlier")
         state.log.push({ call, target: target ?? undefined, result: `refused: ${late}` })
@@ -3675,7 +3692,19 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   }
   const last = b.dayLast && b.dayLast > b.date ? b.dayLast : b.date
   // (Only the request and the person's answers set the days: a day the model names counts only inside the window.)
-  const from = call.date && call.date >= b.date && call.date <= last ? call.date : b.date
+  let from = call.date && call.date >= b.date && call.date <= last ? call.date : b.date
+  // (Decision 53 (b, d), the director after r152r-w2: on an earliest-free request the model moves the start only through the
+  // device's own walk — set_dates walks from the window's first start the page hasn't shown unavailable by its own sign;
+  // a later day is taken as the start only when the person gave it. The model's words («sold out») are never the page's.)
+  const repliedDays = daysInText((state.replies ?? []).join("\n"), b.date)
+  let walkNote = ""
+  if (!auto && DAY_KINDS.has(b.kind) && earliestFree(b) && from > b.date && !repliedDays.includes(from)) {
+    const open = firstOpenStart(state, b, from)
+    if (open < from) {
+      walkNote = `; set_dates walked from ${dayWords(open)}, not ${dayWords(from)}: the page hasn't shown ${open === addDays(from, -1) ? dayWords(open) : `${dayWords(open)} to ${dayWords(addDays(from, -1))}`} unavailable as a start (a sold-out or unavailable word, a sold-out mark, struck through, or disabled in the picker's start step) — a later start comes only from the page's own sign or the person's answer`
+      from = open
+    }
+  }
   // A stay's nights: from the plan's check-out, else the request's own «2 nights» (a window's plan has no check-out).
   const nights = b.dateEnd ? Math.max(1, Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000)) : DAY_KINDS.has(b.kind) ? nightsIn(state.request) : 0
   let current = map
@@ -3786,12 +3815,16 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   if (r.landed) {
     state.daysOff = false
     state.sawDate = true
-    if (DAY_KINDS.has(b.kind)) state.staySet = { in: r.landed, ...(nights ? { out: addDays(r.landed, nights) } : {}) }
+    // (Decision 53 (d): the stay 51 (a) keeps is one the device set from the window's first open start, the named stay, or
+    // a day the person gave — never a start the model moved to; a model's later day leaves it where it was.)
+    const adopt = auto || !earliestFree(b) || from <= firstOpenStart(state, b, from) || repliedDays.includes(from) || repliedDays.includes(r.landed)
+    if (DAY_KINDS.has(b.kind) && adopt) state.staySet = { in: r.landed, ...(nights ? { out: addDays(r.landed, nights) } : {}) }
     state.picked = { date: r.landed }
     if (DAY_KINDS.has(b.kind)) state.stay = { in: r.landed, ...(nights ? { out: addDays(r.landed, nights) } : {}) }
   }
   // The person sees the day it landed on, in their words, when it moved off the request's first day.
-  const moved = r.landed && r.landed !== b.date ? `${dayWords(r.landed)}: ${dayWords(b.date)}${r.full.length > 1 ? ` – ${dayWords(r.full[r.full.length - 1])}` : ""} ${r.full.length > 1 ? "were" : "was"} full` : ""
+  // (Decision 53 (c): only the days set_dates itself found full are named full.)
+  const moved = r.landed && r.landed !== b.date && r.full.length ? `${dayWords(r.landed)}: ${dayWords(r.full[0])}${r.full.length > 1 ? ` – ${dayWords(r.full[r.full.length - 1])}` : ""} ${r.full.length > 1 ? "were" : "was"} full` : ""
   // (Decision 36 (d, e): the device's own presses in this step's line, and the chosen service read again after them.)
   // (The director after round 148: the model's line names the device's presses only when the action didn't end as asked —
   // no dates set, or the page not confirming them; on success the line says the result alone. The record keeps them all.)
@@ -3801,7 +3834,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   const reread = pressedAny ? await serviceReread(state, io) : ""
   // (Decision 38 (e): no dates set, yet the device pressed things — the line says so, for the model to undo them.)
   const undo = said && (r.fallback || !r.landed) ? ": none of those set the dates — undo what they changed on the page (press them again, or go back) before going on" : ""
-  state.log.push({ call: { ...call, date: from }, result: `${auto ? "the device went to the day itself: " : ""}${r.line}${said}${undo}${reread}` })
+  state.log.push({ call: { ...call, date: from }, result: `${auto ? "the device went to the day itself: " : ""}${r.line}${walkNote}${said}${undo}${reread}` })
   state.lines.push(line({ ...call, date: r.landed ?? from }, { cls: "free", reason: "dates" }, null, !r.fallback && !r.stopped, moved || undefined))
   if (r.stopped) state.status = "stopped"
   return r
