@@ -25,12 +25,14 @@ export function strongSpent(task: { strongCalls?: unknown; strongUsed?: unknown;
 }
 
 /** Which model the step starts on: the stronger one when the driver failed twice in a row (needsStrong) or at step 20
- *  (48), while the task's count has room; a measuring request's named driver takes no stronger call. */
+ *  (48), while the task's count has room. A measuring request's named driver starts every step on that driver and takes no
+ *  48 trigger, as before decision 54 — its third try still goes to the stronger model within the count (the director after
+ *  r155c: the stand's en tasks-groups ended on «bad_call» with no third try). */
 export function hardPlan(o: { on: boolean; named: boolean; strong: boolean; step: number; done: Set<HardTrigger>; spent?: number }): { step20: boolean; strong: boolean; left: number; room: boolean } {
-  const left = o.named ? 0 : Math.max(0, HARD_CAP - (o.spent ?? o.done.size))
-  const strong = o.strong && left > 0
-  const step20 = o.on && left > 0 && !strong && !o.done.has("step20") && o.step === 20
-  return { step20, strong, left, room: o.on && left > 0 }
+  const left = Math.max(0, HARD_CAP - (o.spent ?? o.done.size))
+  const strong = !o.named && o.strong && left > 0
+  const step20 = !o.named && o.on && left > 0 && !strong && !o.done.has("step20") && o.step === 20
+  return { step20, strong, left, room: !o.named && o.on && left > 0 }
 }
 
 /** Whether the driver's question is asked again of the stronger model (48: the step that asked, once a task, flexible

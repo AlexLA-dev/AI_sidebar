@@ -825,6 +825,9 @@ async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict:
       const dialNow = state.phoneDial && refused.id === state.phoneDial.fieldId ? bounceMap?.items.find((i) => i.id === state.phoneDial!.dialId)?.value : undefined
       if (dialNow) state.dialRefused = [...new Set([...(state.dialRefused ?? []), dialNow])]
       state.log[state.log.length - 1].result += `; the page refused it: «${refused.label.slice(0, 40)}» is marked invalid — nothing was booked`
+    } else if (result.changed === false && !result.navigated) {
+      // (The director after r155c, de book: a press that changed nothing on the page — a terms line drawn as a button —
+      // booked nothing; it isn't the booking's press, and the real «Jetzt buchen» isn't «a booking press again».)
     } else {
       state.bookPress = { target: target ?? call.id ?? "", at: state.log.length, yes: !byPlan }
       state.bounced = undefined

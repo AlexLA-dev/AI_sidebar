@@ -105,3 +105,14 @@ test("54: the task's count — the device's, else a device from before it (faile
   assert.equal(strongSpent({ strongCalls: 1, strongUsed: 3 }), 3)
   assert.equal(strongSpent({ strongCalls: "x", hard: ["junk"] }), 0)
 })
+
+test("54, the director after r155c: a measuring request's named driver — no strong step, no 48 trigger, but its third try still goes to the stronger model within the count (four scripts)", async () => {
+  for (const lang of Object.keys(L) as Lang[]) {
+    const f = fake((m) => (m === DRIVER ? "bad" : "press"), lang)
+    const r = await strongStep({ request: L[lang].request, lang, map: map(lang), log: failed }, {
+      model: DRIVER, driver: DRIVER, strongModel: STRONG, fallback: STRONG, named: DRIVER, hardOn: true, step: 20, done: hardDone([]), spent: 0,
+      flexible: true, startHost: "hotels.example", confirmedHere: false, check: false, ask: f.ask
+    })
+    assert.deepEqual([f.calls, r.strongCalls, r.hard, r.strong], [[DRIVER, DRIVER, STRONG], 1, undefined, false], lang)
+  }
+})
