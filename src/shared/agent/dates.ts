@@ -264,7 +264,7 @@ export function daysInText(text0: string, near: string): string[] {
   const text = text1
     .replace(new RegExp(`(?<![\\d.,:])(\\d{1,2})\\.?\\s*${JOIN}\\s*(\\d{1,2})\\.?\\s+(\\p{L}+\\.?)`, "giu"), (m, d1: string, d2: string, w: string) => range(m, d1, d2, w, false))
     .replace(new RegExp(`(\\p{L}+\\.?)\\s+(\\d{1,2})\\s*${JOIN}\\s*(\\d{1,2})(?![\\d:.,])`, "giu"), (m, w: string, d1: string, d2: string) => range(m, d1, d2, w, true))
-    .replace(/(?<!\d)(\d{1,2})\s*([月월])\s*(\d{1,2})\s*([日일])\s*[–—~〜-]\s*(\d{1,2})\s*[日일]/gu, (m, mo: string, k: string, d1: string, dk: string, d2: string) => (Number(d1) < Number(d2) ? `${mo}${k} ${d1}${dk} – ${mo}${k} ${d2}${dk}` : m))
+    .replace(/(?<!\d)(\d{1,2})\s*([月월])\s*(\d{1,2})\s*([日일])\s*(?:[–—~〜-]|부터|から|到|至|起至)\s*(\d{1,2})\s*[日일]/gu, (m, mo: string, k: string, d1: string, dk: string, d2: string) => (Number(d1) < Number(d2) ? `${mo}${k} ${d1}${dk} – ${mo}${k} ${d2}${dk}` : m))
     .replace(/(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*,\s*(?=[월화수목금토일])/gu, "$1월 $2일 ")
   for (const m of text.matchAll(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g)) out.add(m[0])
   const at = (month: number, day: number) => {

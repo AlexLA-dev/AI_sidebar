@@ -365,6 +365,8 @@ export interface StepOptions {
   confirmedHere: boolean
   // Decision 46: the device says a personal detail was typed in this task (unknown keeps a picker's apply a card).
   detailTyped?: boolean
+  // Decision 46 (a), tightened: the device says the task pressed a time slot or a book / reserve control already.
+  bookingPressed?: boolean
   signal?: AbortSignal
   // Steps that change something are checked against the request (off for measuring the driver alone).
   check?: boolean
@@ -406,7 +408,8 @@ export async function nextStep(input: StepInput, opts: StepOptions): Promise<Ste
       // (Decision 16: the approved plan books something — its line says so. The device classes with its own state too,
       // and the stricter of the two goes.)
       booking: /(^|\n)booking: (table|appointment|stay|rental|slot|ticket)\b/.test(input.plan ?? ""),
-      ...(opts.detailTyped === false ? { detailTyped: false } : {})
+      ...(opts.detailTyped === false ? { detailTyped: false } : {}),
+      ...(opts.bookingPressed === true ? { bookingPressed: true } : {})
     })
     const item = itemById(input.map, call.id)
     const target = item ? `${item.role} "${item.label.slice(0, 80)}"` : null

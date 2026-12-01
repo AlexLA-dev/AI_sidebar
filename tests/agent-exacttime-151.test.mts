@@ -60,3 +60,24 @@ test("50: through the runner — the 14:00 slot for a named 15:00 is refused, th
     assert.equal(done.status, "asked", lang)
   }
 })
+
+test("50 (d): «first free», «earliest», «from <day>» make the days a window from the named start; a named day is exact (four scripts)", async () => {
+  const { firstFree } = await import("../src/shared/agent/runner.ts")
+  const stay = () => ({ kind: "stay", date: "2026-12-04", dateEnd: "2026-12-06", window: "none" }) as PlanBooking
+  for (const r of ["2026年12月4日以降の最初の空いている日程で大人2名、2泊を予約して。", "Reserva 2 noches para 2 adultos en las primeras fechas libres desde el 4 de diciembre de 2026.", "Buche 2 Nächte für 2 Erwachsene ab dem 4. Dezember 2026.", "Забронируй 2 ночи на первые свободные даты с 4 декабря 2026.", "Book 2 nights at the earliest from 4 December.", "가장 빠른 날짜로 12월 4일부터 2박 예약해 줘"]) {
+    const b = stay()
+    firstFree(b, r)
+    assert.deepEqual([b.window, b.dateEnd], ["first_free", undefined], r)
+  }
+  // A named day or a named stay, with none of those words: exact.
+  for (const r of ["Book 2 nights from 4 to 6 December 2026.", "Забронируй 2 ночи с 4 по 6 декабря 2026.", "2026年12月4日から6日まで2泊予約して。", "2026년 12월 4일부터 6일까지 2박 예약해 줘."]) {
+    const b = stay()
+    firstFree(b, r)
+    assert.deepEqual([b.window, b.dateEnd], ["none", "2026-12-06"], r)
+  }
+  for (const r of ["Запиши на стрижку с бородой в пятницу, 4 декабря, в 18:30.", "Book a table for 2 on Friday 4 December at 19:00.", "Prenota una piega martedì 8 dicembre alle 15:00"]) {
+    const b = { ...booking(), date: "2026-12-04", window: "none" } as PlanBooking
+    firstFree(b, r)
+    assert.equal(b.window, "none", r)
+  }
+})

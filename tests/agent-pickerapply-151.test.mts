@@ -31,7 +31,8 @@ test("46 (a): a date picker's, a persons dialog's and a filter panel's apply is 
     assert.equal(v(picker, w.apply), "free/picker_apply", `${lang} picker`)
     const persons = map([{ label: w.adults, role: "textbox", where: "dialog", form: 0, value: "2" }, { label: "+", where: "dialog", form: 0 }, { label: w.done, where: "dialog", form: 0 }])
     assert.equal(v(persons, w.done), "free/picker_apply", `${lang} persons`)
-    const filters = map([{ label: "Barber", role: "checkbox", where: "dialog", form: 0 }, { label: `${w.apply}`, role: "link", where: "dialog", form: 0 }])
+    // (A filter panel: three checkboxes — a lone checkbox with an OK isn't a picker, decision 46 (a) tightened.)
+    const filters = map([{ label: "Barber", role: "checkbox", where: "dialog", form: 0 }, { label: "Colour", role: "checkbox", where: "dialog", form: 0 }, { label: "Nails", role: "checkbox", where: "dialog", form: 0 }, { label: `${w.apply}`, role: "link", where: "dialog", form: 0 }])
     assert.equal(v(filters, w.apply), "free/picker_apply", `${lang} filters`)
   }
 })
