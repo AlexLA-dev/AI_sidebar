@@ -214,9 +214,12 @@ export function dayWords(iso: string): string {
 
 /** The day (YYYY-MM-DD) a label names with its month («Sat 28 Nov», «28.11»), its year the one nearest to `near`
  *  (YYYY-MM-DD); null when the label has no month (a calendar's bare «28»). */
-export function dayOf(label: string, near: string): string | null {
+export function dayOf(label0: string, near: string): string | null {
   const ref = /^(\d{4})-(\d{2})-(\d{2})$/.exec(near)
-  if (!ref || label.length > 60) return null
+  if (!ref || label0.length > 60) return null
+  // (Round 152's corpus check: «Thursday, 3 December 2026, Check-out date» read as 3 October — the «out» of «Check-out» is
+  // Portuguese October. A range end's or start's own word is never a month.)
+  const label = label0.replace(new RegExp(RANGE_END.source, "giu"), " ").replace(new RegExp(RANGE_START.source, "giu"), " ")
   // (Round 150's real run, a salon site's strip: «mar 08 2026-12-08» — Italian «mar» is Tuesday, and read as March it put the
   // asked day in March, so the run moved to the 9th. A whole ISO date in the label is the label's day.)
   const iso = /(?<!\d)(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d)/.exec(label)

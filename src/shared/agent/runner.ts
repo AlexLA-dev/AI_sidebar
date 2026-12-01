@@ -20,7 +20,7 @@ import { hostOf, sameSite, siteOfHost, type SitePolicy } from "./sites.ts"
 import { pageSubject, subjectLine, titleName } from "./subject.ts"
 import { cardsOf, onVenue, rankVenues, termFits, venueNote, venueOf, venuesOn, type Venue } from "./venues.ts"
 import { addDays, freeLineIn, honestChoices, looksLikeSlot, nearerTimes, pageChoices, readRules, rulesLine, shiftZone, timesIn } from "./rules.ts"
-import { FULL as FULL_DAY, setDates, type DatesIO, type DatesResult } from "./setdates.ts"
+import { APPLY_SEARCH, FULL as FULL_DAY, setDates, type DatesIO, type DatesResult } from "./setdates.ts"
 import { addressPage, addressWithDates } from "./addrdates.ts"
 import { codesIn, codesOf, deviceRegion, dialControl, dialNames, fixedPrefix, internationalDigits, knownNational, nationalPart, type DialChoice } from "./phone.ts"
 import { pageKind } from "./events.ts"
@@ -185,6 +185,12 @@ export interface AgentState {
   stay?: { in: string; out?: string }
   /** Decision 45 amended: the model's own date action named another day than the device set — the device's set no longer stands. */
   daysOff?: boolean
+  /** Decision 51: the stay set_dates last set (its landed start and end) — never moved by the model's own presses. */
+  staySet?: { in: string; out?: string }
+  /** Decision 51 (c): the device put the page's stay right once itself. */
+  stayRepaired?: boolean
+  /** Decision 51 (b): this step's day refusal is hard — no decision 21 note. */
+  hardDay?: boolean
   // Decision 43 (c): the starts of an earliest-free stay the page showed unavailable (greyed, or found full by set_dates).
   fullStarts?: string[]
   // Decision 46: a personal detail went in (a fill, or typing into a field of the person's).
@@ -1499,6 +1505,65 @@ export function bookingDays(state: AgentState, map: PageMap): { date: string; da
   return null
 }
 
+// Decision 51: a picker's month or week arrows, in the 15 languages (they show days, they don't move toward the booking).
+const PICKER_NAV = /^\s*([‹›«»←→<>]|(previous|prev|next|anterior|siguiente|précédent|suivant|vorherig\p{L}*|nächst\p{L}*|precedente|successiv\p{L}*|próximo|seguinte|önceki|sonraki|предыдущ\p{L}*|следующ\p{L}*|попередн\p{L}*|наступн\p{L}*|trước|sau|السابق|التالي)\s+(month|week|mes|semana|mois|semaine|monat|woche|mese|settimana|mês|ay|hafta|месяц|неделя|місяць|тиждень|tháng|tuần|شهر|أسبوع)|(month|week|mes|mois|monat|mese|mês|ay|месяц|місяць|tháng|شهر)\s+(previous|prev|next|anterior|siguiente|précédent|suivant|precedente|successivo|próximo|seguinte|önceki|sonraki|trước|sau|السابق|التالي)|前の月|次の月|前月|翌月|이전 달|다음 달|上个月|下个月|上個月|下個月)\s*$/iu
+
+/** Decision 51: the stay the booking goes for now, and whose it is — the person's answer, the stay set_dates last set, or
+ *  the named stay. */
+export function wrongWant(state: AgentState): { in: string; out?: string; whose: string } | null {
+  const b = state.plan?.booking
+  if (!b?.date || !DAY_KINDS.has(b.kind)) return null
+  const replied = daysInText((state.replies ?? []).join("\n"), b.date).sort()
+  if (replied.length) return { in: replied[0], ...(replied.length > 1 ? { out: replied[replied.length - 1] } : {}), whose: "the person gave" }
+  if (state.staySet) return { ...state.staySet, whose: "set_dates set" }
+  if (namedDay(state) && b.dateEnd) return { in: b.date, out: b.dateEnd, whose: "the request names" }
+  return null
+}
+/** Decision 51 (a): the page holds another stay than the booking's (heldDates: its fields, its summary line, its address,
+ *  the picker's chosen days) — the held and the wanted stay, or null. */
+export function stayHeldWrong(state: AgentState, map: PageMap): { held: { in: string; out?: string }; want: { in: string; out?: string }; whose: string } | null {
+  const want = wrongWant(state)
+  if (!want) return null
+  // (A page that shows the wanted stay holds it, however its fields are read — «12/04/2026» in US order.)
+  if (showsDay(map, want.in) && (!want.out || showsDay(map, want.out))) return null
+  const h = heldDates(map, want.in)
+  // (A whole stay held — its start and its end — when the wanted stay has both: a lone start read from a message or a
+  // list's default (the corpus: «Ha seleccionado… 2 dic» mid-fix, a list's today) isn't another stay.)
+  if (!h.start || (want.out && !h.end)) return null
+  const off = h.start !== want.in || (!!h.end && !!want.out && h.end !== want.out)
+  return off ? { held: { in: h.start, ...(h.end ? { out: h.end } : {}) }, want: { in: want.in, ...(want.out ? { out: want.out } : {}) }, whose: want.whose } : null
+}
+function stayWords(s: { in: string; out?: string }): string {
+  return s.out ? `${dayWords(s.in)} to ${dayWords(s.out)}` : dayWords(s.in)
+}
+/** Decision 51 (a): the presses the held-stay check guards — after a date action, any press but a date control itself, the
+ *  date form's own search or apply, a cookie layer's, a read or a close. */
+export function stayGuarded(state: AgentState, map: PageMap, item: MapItem, device: StepVerdict): boolean {
+  const b = state.plan?.booking
+  if (!b || !DAY_KINDS.has(b.kind) || !(state.staySet || state.sawDate || (state.replies ?? []).length)) return false
+  if (item.layer === "consent" || isDateLabel(item.label) || opensPicker(map, item) || item.type === "date") return false
+  // (The date form's own search or apply, and a picker's month or week arrows: they set or show the days.)
+  if (APPLY_SEARCH.test(item.label) || PICKER_NAV.test(item.label)) return false
+  return !["search", "picker_apply", "read", "close", "cookies_reject", "cookies_save", "cookies_nav", "cookies_device"].includes(device.reason)
+}
+/** Decision 51 (b): why the model's own press on a stay's day is refused (hard), or null — only the named stay's days, the
+ *  days set_dates last set, or a day the person gave; in a first-free window with nothing set yet, the window's first stay. */
+function stayDayRefusal(state: AgentState, item: MapItem, pressed: string | null): string | null {
+  const b = state.plan?.booking
+  if (!b?.date || !pressed || !DAY_KINDS.has(b.kind)) return null
+  // (No stay set and set_dates found no date control: the model presses the days by hand, by the window's rules.)
+  if (!state.staySet && (state.datesNone ?? []).length) return null
+  const replied = daysInText((state.replies ?? []).join("\n"), b.date)
+  if (replied.includes(pressed)) return null
+  const set = state.staySet
+  if (set && !set.out && pressed > set.in && pressed <= addDays(set.in, 30)) return null
+  const nights = b.dateEnd ? Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000) : nightsIn(state.request)
+  const allowed = set ? [set.in, set.out] : namedDay(state) && b.dateEnd ? [b.date, b.dateEnd] : [b.date, nights ? addDays(b.date, nights) : undefined]
+  if (allowed.includes(pressed)) return null
+  const stay = allowed.filter((d): d is string => !!d)
+  return `«${item.label}» isn't a day of this ${b.kind} (${stay.map(dayWords).join(" to ")}${set ? ", the days set_dates set" : ""}): press only those. A picker may show the chosen days only in its own grid (selected, in range) until its own «Done»/«Apply»: read that, then press it. To move the stay, use set_dates (it walks the days and says why earlier ones don't fit), or ask_user with what the page shows`
+}
+
 /** Decision 45 amended: evidence on the page against the booking's day — another day set or named, or a date control unset
  *  or set to another day. */
 export function dayAgainst(state: AgentState, map: PageMap): boolean {
@@ -2064,6 +2129,13 @@ export function dateStep(state: AgentState, map: PageMap, item: MapItem, call?: 
   // an earlier one; a later one only once the page has shown the asked day (full, or not there).
   const asked = state.plan?.booking?.date
   const pressed = asked ? dayOfOnPage(map, item.label, asked) : null
+  // (Decision 51 (b), hard: on a stay, the model's own day press goes only on the named stay's days, the days set_dates
+  // last set, or a day the person gave; in a first-free window the stay moves only through set_dates.)
+  const allowedWhy = stayDayRefusal(state, item, pressed)
+  if (allowedWhy) {
+    state.hardDay = true
+    return allowedWhy
+  }
   // The stay set_dates set (a window's stay, its first day landed): its own two days are always the person's request.
   if (state.stay && pressed && (pressed === state.stay.in || pressed === state.stay.out || (!state.stay.out && pressed > state.stay.in && pressed <= addDays(state.stay.in, 30)))) {
     if (!state.stay.out && pressed > state.stay.in) state.stay.out = pressed
@@ -3036,8 +3108,9 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       state.refused = otherDayTime
       continue
     }
+    state.hardDay = false
     const dateRefusal0 = seenItem && (call.tool === "click" || call.tool === "select") && state.plan?.booking ? dateStep(state, map, seenItem, call) : null
-    const dateRefusal = dateRefusal0 && !greyRefusal(dateRefusal0) && dayNote(state, io, "date_step", dateRefusal0) ? null : dateRefusal0
+    const dateRefusal = dateRefusal0 && !greyRefusal(dateRefusal0) && !state.hardDay && dayNote(state, io, "date_step", dateRefusal0) ? null : dateRefusal0
     if ((dateRefusal) && !softPass(state, io, "date_step", call)) {
       rule(state, "date_step")
       state.log.push({ call, target: target ?? undefined, result: `refused: ${dateRefusal}` })
@@ -3112,6 +3185,35 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     }
     const device = classify(call, { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped, bookingPressed: !!state.bookingPressed })
     let verdict = stricter(reply.verdict, device)
+    // (Decision 51 (a, c), hard: after a date action, once the page holds a stay other than the one set_dates set, the
+    // named one or one the person gave, no press moves toward the booking — the device puts it right once itself, then
+    // the press is refused with both stays named; 43 (c)'s later start is checked at those presses too.)
+    if (seenItem && (call.tool === "click" || call.tool === "go" || call.tool === "select") && stayGuarded(state, map, seenItem, device)) {
+      let wrong = stayHeldWrong(state, map)
+      let repaired = ""
+      if (wrong && !state.stayRepaired) {
+        state.stayRepaired = true
+        const went = await datesStep(state, io, map, { tool: "set_dates", why: "", date: wrong.want.in }, true)
+        const now = await io.map({}).catch(() => null)
+        wrong = now ? stayHeldWrong(state, now) : wrong
+        repaired = wrong ? `; the device set ${stayWords(wrongWant(state)!)} again itself once and the page still holds ${stayWords(wrong.held)} — ask_user with both` : `; the device set ${stayWords(wrongWant(state)!)} again itself (${(went?.line ?? "").slice(0, 140)}): read the page and press again`
+        if (!wrong) {
+          const why = `the page held another stay than the booking's${repaired}`
+          rule(state, "days_unset")
+          state.log.push({ call, target: target ?? undefined, result: `refused: ${why}` })
+          state.refused = why
+          continue
+        }
+      }
+      const late = wrong ? null : laterStart(state, map)
+      if (wrong || late) {
+        const why = wrong ? `the page holds ${stayWords(wrong.held)}, not ${stayWords(wrong.want)} — the stay ${wrong.whose}: nothing goes toward the booking until the page holds it (set_dates to ${dayWords(wrong.want.in)}), or ask_user with both${repaired}` : late!
+        rule(state, wrong ? "days_unset" : "days_earlier")
+        state.log.push({ call, target: target ?? undefined, result: `refused: ${why}` })
+        state.refused = why
+        continue
+      }
+    }
     // (Decision 19g: a service row that isn't the plan's named service, which no answer of the person names: a card —
     // «the page has no X. Choose Y instead?» — never the plan's permission, never a refusal.)
     const other19 = verdict.cls === "free" || verdict.cls === "confirm" ? await serviceOther(state, io, map, call, seenItem, verdict) : false
@@ -3680,6 +3782,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   if (r.landed) {
     state.daysOff = false
     state.sawDate = true
+    if (DAY_KINDS.has(b.kind)) state.staySet = { in: r.landed, ...(nights ? { out: addDays(r.landed, nights) } : {}) }
     state.picked = { date: r.landed }
     if (DAY_KINDS.has(b.kind)) state.stay = { in: r.landed, ...(nights ? { out: addDays(r.landed, nights) } : {}) }
   }
