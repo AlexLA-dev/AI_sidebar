@@ -20,7 +20,7 @@ import { hostOf, sameSite, siteOfHost, type SitePolicy } from "./sites.ts"
 import { pageSubject, subjectLine, titleName } from "./subject.ts"
 import { cardsOf, onVenue, rankVenues, termFits, venueNote, venueOf, venuesOn, type Venue } from "./venues.ts"
 import { addDays, freeLineIn, honestChoices, looksLikeSlot, nearerTimes, pageChoices, readRules, rulesLine, shiftZone, timesIn } from "./rules.ts"
-import { APPLY_SEARCH, FULL as FULL_DAY, setDates, type DatesIO, type DatesResult } from "./setdates.ts"
+import { APPLY_SEARCH, FULL as FULL_DAY, setDates, signedUnavailable, type DatesIO, type DatesResult } from "./setdates.ts"
 import { addressPage, addressWithDates } from "./addrdates.ts"
 import { codesIn, codesOf, deviceRegion, dialControl, dialNames, fixedPrefix, internationalDigits, knownNational, nationalPart, type DialChoice } from "./phone.ts"
 import { pageKind } from "./events.ts"
@@ -2654,7 +2654,9 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // Decision 43 (c): an earliest-free stay's starts the page shows greyed, kept for the booking's press.
     const fb = state.plan?.booking
     if (state.plan?.approved && fb?.date && DAY_KINDS.has(fb.kind) && !fb.dateEnd) {
-      const grey = map.items.filter((i) => i.label.length <= 60 && isDateLabel(i.label) && greyedItem(i)).map((i) => dayOf(i.label, fb.date)).filter((d): d is string => !!d && d >= fb.date)
+      // (Decision 43 (d), the director after round 152's cloudbeds n-w2: 1 and 2 Dec were disabled only because the picker
+      // was in its check-out step after a 3 Dec check-in — «before» days, not sold out. Only the page's own sign counts.)
+      const grey = map.items.filter((i) => i.label.length <= 60 && isDateLabel(i.label) && signedUnavailable(map, i, fb.date)).map((i) => dayOf(i.label, fb.date)).filter((d): d is string => !!d && d >= fb.date)
       if (grey.length) state.fullStarts = [...new Set([...(state.fullStarts ?? []), ...grey])].slice(-62)
     }
     if (state.plan?.approved && state.plan.booking?.date && !state.sawDate) {
@@ -3749,7 +3751,9 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
     }
   }
   if (r.fallback) state.datesNone = [...(state.datesNone ?? []), page].slice(-12)
-  if (r.full.length && DAY_KINDS.has(b.kind)) state.fullStarts = [...new Set([...(state.fullStarts ?? []), ...r.full])].slice(-62)
+  // (Decision 43 (d): only the days the page itself showed unavailable — never a day disabled in the picker's end step.)
+  const signedFull = r.fullSigned ?? []
+  if (signedFull.length && DAY_KINDS.has(b.kind)) state.fullStarts = [...new Set([...(state.fullStarts ?? []), ...signedFull])].slice(-62)
   // (Round 146's gate, the director: after any change of dates the device made — the address, the controls, the repair,
   // the walk over empty days — it reads the page's controls; a day the page doesn't show set is said not confirmed.)
   if (r.landed && !r.stopped) {

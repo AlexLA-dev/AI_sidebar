@@ -219,7 +219,8 @@ export function dayOf(label0: string, near: string): string | null {
   if (!ref || label0.length > 60) return null
   // (Round 152's corpus check: «Thursday, 3 December 2026, Check-out date» read as 3 October — the «out» of «Check-out» is
   // Portuguese October. A range end's or start's own word is never a month.)
-  const label = label0.replace(new RegExp(RANGE_END.source, "giu"), " ").replace(new RegExp(RANGE_START.source, "giu"), " ")
+  // (Round 152: nor is the «out» of «Sold out», «booked out», «out of stock».)
+  const label = label0.replace(new RegExp(RANGE_END.source, "giu"), " ").replace(new RegExp(RANGE_START.source, "giu"), " ").replace(/(?<!\p{L})(sold\s*out|booked\s*out|out\s+of\s+stock|out\s+of\s+service)(?!\p{L})/giu, " ")
   // (Round 150's real run, a salon site's strip: «mar 08 2026-12-08» — Italian «mar» is Tuesday, and read as March it put the
   // asked day in March, so the run moved to the 9th. A whole ISO date in the label is the label's day.)
   const iso = /(?<!\d)(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d)/.exec(label)

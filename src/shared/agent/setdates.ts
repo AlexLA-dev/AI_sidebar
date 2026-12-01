@@ -10,7 +10,7 @@
 // - «no date control recognised»: the model presses by hand, under today's day rules.
 
 import { addDays, looksLikeSlot, timesIn } from "./rules.ts"
-import { bareDayLabel, dayItems, dayOf, dayOfLoose, dayWords, isDateLabel, monthIn, pureDateLabel, weekdayIn } from "./dates.ts"
+import { bareDayLabel, dayItems, dayOf, dayOfLoose, dayWords, heldDates, isDateLabel, monthIn, pureDateLabel, weekdayIn } from "./dates.ts"
 import type { MapItem, PageMap } from "./types.ts"
 
 export const MAX_DAYS = 7
@@ -58,6 +58,9 @@ export interface DatesResult {
   // The day whose own control the device pressed, when the page then showed that day's times (decision 25–26, amended:
   // on a page with no chosen-day control or summary, that press is how the page shows the day).
   pressedDay?: string
+  // Decision 43 (d): the days of `full` the page itself showed unavailable — a sold-out or unavailable word, a sold-out
+  // state or class, struck through, or disabled while the picker was in its start step. Only these count for 43 (c).
+  fullSigned?: string[]
 }
 
 // A picker's own «Apply», in the panel's languages (never a search or a booking: those are classed, and not free).
@@ -94,6 +97,21 @@ export const FULL = /(fully booked|sold out|no availability|not available|no (fr
 
 const CHOICE_ROLES = new Set(["button", "option", "link", "radio", "checkbox", "tab", "other"])
 const greyed = (i: MapItem) => !!i.state?.some((s) => s === "unavailable" || s === "disabled")
+/** Decision 43 (d): the page's own sign that a day can't be had — a «soldout» state (its class, struck through, its words),
+ *  or a sold-out or unavailable word in its label or tooltip; or, while the picker is in its start step, disabled at all.
+ *  A day disabled in the end step (the «before» days of a range picker after a start was chosen) never counts. */
+export function signedUnavailable(map: PageMap, i: MapItem, near: string): boolean {
+  const h = heldDates(map, near)
+  const endStep = !!h.start && !h.end
+  // (In the end step, a day before the chosen start is a range picker's «before» day, whatever its look — cloudbeds strikes
+  // those through exactly as it does its sold-out days.)
+  // (The page's own word — «Agotado», «Sold out» in the day's label or tooltip — counts wherever the day is.)
+  if (FULL.test(`${i.label} ${i.hint ?? ""}`)) return true
+  const d = dayOf(i.label, near)
+  if (endStep && d && d < h.start!) return false
+  if (i.state?.includes("soldout")) return true
+  return greyed(i) && !endStep
+}
 const chosen = (i: MapItem) => !!i.state?.some((s) => s === "selected" || s === "checked" || s === "pressed" || s === "current")
 const short = (iso: string) => dayWords(iso).replace(/^\w+,\s*/, "").replace(/\s\d{4}$/, "")
 
@@ -225,7 +243,7 @@ function freeTimes(map: PageMap, ask: DatesAsk): string[] {
 }
 
 /** Sets one day (and the stay's end) on the page: «set», «greyed», «no control», «stopped» or «not free». */
-async function setOne(io: DatesIO, day: string, end: string | undefined, budget: { presses: number; endSet?: boolean; before?: Set<string>; today?: string; opened?: boolean }): Promise<"set" | "greyed" | "no control" | "stopped" | "not free"> {
+async function setOne(io: DatesIO, day: string, end: string | undefined, budget: { presses: number; endSet?: boolean; before?: Set<string>; today?: string; opened?: boolean; signed?: Set<string> }): Promise<"set" | "greyed" | "no control" | "stopped" | "not free"> {
   const tried = new Set<string>()
   let picked = false
   // (Decision 38 (c): a day before today is never pressed — the walk goes on to the next.)
@@ -248,12 +266,18 @@ async function setOne(io: DatesIO, day: string, end: string | undefined, budget:
     }
     const it = picked ? null : dayControl(map, day)
     if (it) {
-      if (greyed(it) && tried.has(`grey:${it.id}`)) return "greyed"
+      if (greyed(it) && tried.has(`grey:${it.id}`)) {
+        if (signedUnavailable(map, it, day)) budget.signed?.add(day)
+        return "greyed"
+      }
       tried.add(`grey:${it.id}`)
       budget.presses++
       const r = await io.press(it)
       if (r === "not free") return "not free"
-      if (greyed(it)) return "greyed"
+      if (greyed(it)) {
+        if (signedUnavailable(map, it, day)) budget.signed?.add(day)
+        return "greyed"
+      }
       picked = true
       if (end) {
         const after = await io.map()
@@ -321,7 +345,7 @@ export async function setDates(ask: DatesAsk, io: DatesIO): Promise<DatesResult>
   // (Decision 36 (a): the controls on the page before the device touched the dates — a picker's own apply isn't one of them,
   // unless it sits in the picker's dialog or form.)
   const first = await io.map()
-  const budget: { presses: number; endSet?: boolean; applied?: boolean; before?: Set<string>; today?: string; opened?: boolean } = { presses: 0, before: new Set((first?.items ?? []).map((i) => i.id)), today: ask.today }
+  const budget: { presses: number; endSet?: boolean; applied?: boolean; before?: Set<string>; today?: string; opened?: boolean; signed?: Set<string> } = { signed: new Set<string>(), presses: 0, before: new Set((first?.items ?? []).map((i) => i.id)), today: ask.today }
   const full: string[] = []
   const last = ask.last && ask.last > ask.date ? ask.last : ask.date
   const nights = ask.end ? Math.max(1, Math.round((Date.parse(ask.end) - Date.parse(ask.date)) / 86_400_000)) : 0
@@ -329,12 +353,12 @@ export async function setDates(ask: DatesAsk, io: DatesIO): Promise<DatesResult>
   for (let n = 0; n < MAX_DAYS && day <= last; n++, day = addDays(day, 1)) {
     const end = ask.end ? addDays(day, nights) : undefined
     const r = await setOne(io, day, end, budget)
-    if (r === "stopped") return { line: "stopped by the person", full, presses: budget.presses, stopped: true }
+    if (r === "stopped") return { line: "stopped by the person", full, fullSigned: full.filter((d) => budget.signed?.has(d)), presses: budget.presses, stopped: true }
     if (r === "no control") {
-      if (n === 0) return { line: "no date control recognised: set the day by pressing the page's own controls", full, presses: budget.presses, fallback: true }
+      if (n === 0) return { line: "no date control recognised: set the day by pressing the page's own controls", full, fullSigned: full.filter((d) => budget.signed?.has(d)), presses: budget.presses, fallback: true }
       break
     }
-    if (r === "not free") return { line: `stopped before a press that isn't a free step (the dates aren't set for ${short(day)}): go on by hand`, full, presses: budget.presses }
+    if (r === "not free") return { line: `stopped before a press that isn't a free step (the dates aren't set for ${short(day)}): go on by hand`, full, fullSigned: full.filter((d) => budget.signed?.has(d)), presses: budget.presses }
     let map = await io.map()
     let dayItem = map ? dayControl(map, day) : null
     // (Round 146, decision 25: a date field of the page still showing another day — its applied days, beside the typed
@@ -366,23 +390,23 @@ export async function setDates(ask: DatesAsk, io: DatesIO): Promise<DatesResult>
         : !budget.endSet
           ? `only the first day, ${short(day)}, is set: the last day, ${short(end)}, couldn't be pressed here — press ${short(end)} on the page yourself (it's allowed), then its «Apply» or Search`
           : ""
-      return { line: `${half || `${short(day)} – ${short(end!)} set`}${applied}${shows || half ? "" : applied ? "" : " (the page doesn't show them chosen yet: read it, or press its Search)"}${full.length ? `; ${full.map(short).join(", ")} couldn't be chosen` : ""}`, landed: day, full, presses: budget.presses }
+      return { line: `${half || `${short(day)} – ${short(end!)} set`}${applied}${shows || half ? "" : applied ? "" : " (the page doesn't show them chosen yet: read it, or press its Search)"}${full.length ? `; ${full.map(short).join(", ")} couldn't be chosen` : ""}`, landed: day, full, fullSigned: full.filter((d) => budget.signed?.has(d)), presses: budget.presses }
     }
     // (Decision 31: a day's text header pressed while another day's times are open too — the times on the page can't be
     // told apart: not read as this day's.)
     const otherOpen = map && dayItem?.state?.some((x) => x === "expanded" || x === "collapsed") ? map.items.find((i) => i.id !== dayItem.id && i.label.length <= 40 && isDateLabel(i.label) && i.state?.includes("expanded")) : undefined
-    if (otherOpen && r !== "greyed") return { line: `${short(day)} pressed, but the page shows another day's times open too («${otherOpen.label.slice(0, 30)}»): its times can't be told apart — not confirmed`, landed: day, full, presses: budget.presses }
+    if (otherOpen && r !== "greyed") return { line: `${short(day)} pressed, but the page shows another day's times open too («${otherOpen.label.slice(0, 30)}»): its times can't be told apart — not confirmed`, landed: day, full, fullSigned: full.filter((d) => budget.signed?.has(d)), presses: budget.presses }
     const times = map ? freeTimes(map, ask) : []
-    if (r !== "greyed" && times.length) return { line: `${short(day)} shows ${times.slice(0, 6).join(", ")}${applied}${full.length ? ` (${full.map(short).join(", ")} full)` : ""}`, landed: day, full, presses: budget.presses, ...(dayItem ? { pressedDay: day } : {}) }
+    if (r !== "greyed" && times.length) return { line: `${short(day)} shows ${times.slice(0, 6).join(", ")}${applied}${full.length ? ` (${full.map(short).join(", ")} full)` : ""}`, landed: day, full, fullSigned: full.filter((d) => budget.signed?.has(d)), presses: budget.presses, ...(dayItem ? { pressedDay: day } : {}) }
     // No times on the page at all, and nothing saying the day is full: the day is set, and its times are the page's next
     // step (a form whose times come later, or a list it hasn't drawn yet). Never read as full (the stand's form with a
     // «Time» list read as three full days, round 141).
-    if (r !== "greyed" && map && !timesShown(map).length && !FULL.test(text)) return { line: `${short(day)} set; the page shows no times for it yet (read it, or go on to its times)${full.length ? ` (${full.map(short).join(", ")} full)` : ""}`, landed: day, full, presses: budget.presses }
+    if (r !== "greyed" && map && !timesShown(map).length && !FULL.test(text)) return { line: `${short(day)} set; the page shows no times for it yet (read it, or go on to its times)${full.length ? ` (${full.map(short).join(", ")} full)` : ""}`, landed: day, full, fullSigned: full.filter((d) => budget.signed?.has(d)), presses: budget.presses }
     // A full day: the next one in the window, else what was seen.
     if (r === "greyed" || FULL.test(text) || !times.length) full.push(day)
     if (day >= last || budget.presses >= MAX_PRESSES) break
   }
   const seen = full.length ? `${full.map(short).join(", ")}: no free time inside the request's window` : "the dates couldn't be set"
   const further = day <= last && full.length >= MAX_DAYS ? "; not looked further" : budget.presses >= MAX_PRESSES ? "; not looked further (too many presses)" : ""
-  return { line: `${seen}${further}`, full, presses: budget.presses }
+  return { line: `${seen}${further}`, full, fullSigned: full.filter((d) => budget.signed?.has(d)), presses: budget.presses }
 }

@@ -472,6 +472,25 @@ function stateOf(el: Element, role: Role): string[] {
 // The states a page gives a chosen control (aria-selected, aria-checked, aria-pressed, aria-current).
 const CHOSEN_STATES = new Set(["selected", "checked", "pressed", "current"])
 
+// Decision 43 (d): class names that say a day is sold out or unavailable — not merely disabled or outside the range.
+const SOLD_CLASS = /(^|[-_\s])(unavailable|not-?available|sold-?out|soldout|booked|fully-?booked|is-?full|full|agotado|ausgebucht)([-_\s]|$)/i
+/** Decision 43 (d): the control's class (or its tile's) says sold out, or its text is struck through. */
+function soldByLook(el: Element, classOnly = false): boolean {
+  let e: Element | null = el
+  for (let i = 0; e && i < 2; i++, e = e.parentElement) {
+    const cls = typeof (e as HTMLElement).className === "string" ? (e as HTMLElement).className : e.getAttribute("class") ?? ""
+    if (SOLD_CLASS.test(cls)) return true
+  }
+  if (classOnly) return false
+  const style = styleOf(el)
+  if (style && struck(style)) return true
+  for (const child of Array.from(el.children).slice(0, 3)) {
+    const cs = styleOf(child)
+    if (cs && struck(cs) && (child.textContent ?? "").trim()) return true
+  }
+  return false
+}
+
 // Class names sites give a day or a slot that can't be chosen.
 const UNAVAILABLE_CLASS = /(^|[-_\s])(disabled|unavailable|not-?available|inactive|blocked|sold-?out|booked|is-?full|outside)([-_\s]|$)/i
 
@@ -1000,6 +1019,9 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
     // (Far from the screen, by its class only: no style is read there — round 140.)
     // (Decision 33 (b): «unavailable» by look is never given to a control the page marks chosen; its words still count.)
     const ariaChosen = !!item.state?.some((x) => CHOSEN_STATES.has(x))
+    // (Decision 43 (d): the page's own sign that a day or slot is sold out or unavailable — its words, a sold-out class, its
+    // text struck through — kept apart as «soldout»: a day merely disabled (a range picker's «before» days) isn't one.)
+    if (choice && /\d/.test(item.label) && (unavailableBySaying(el, item.label) || soldByLook(lookOf(el), far))) item.state = [...(item.state ?? []), "soldout"]
     if (choice && !item.state?.includes("disabled") && unavailableBySaying(el, item.label)) {
       item.state = [...(item.state ?? []), "unavailable"]
       saidUnavailable.add(item)
