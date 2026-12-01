@@ -473,7 +473,11 @@ function stateOf(el: Element, role: Role): string[] {
 const CHOSEN_STATES = new Set(["selected", "checked", "pressed", "current"])
 
 // Decision 43 (d): class names that say a day is sold out or unavailable — not merely disabled or outside the range.
-const SOLD_CLASS = /(^|[-_\s])(unavailable|not-?available|sold-?out|soldout|booked|fully-?booked|is-?full|full|agotado|ausgebucht)([-_\s]|$)/i
+// (Never a bare «full»: a layout class says it too — «w-full», «h-full», «max-w-full», «a3fac-w-full» — round 153's real run,
+// where every day and button on two sites read as sold out by its width class.)
+// (Nor «is-full» that goes on as a layout word — «is-full-bleed», «is-full-width».)
+const LAYOUT_FULL = "(?![-_]?(bleed|width|height|screen|page|size|w|h)([-_\\s]|$))"
+const SOLD_CLASS = new RegExp(`(^|[-_\\s])(unavailable|not-?available|sold-?out|soldout|booked|booked-?out|fully-?booked|is-?full${LAYOUT_FULL}|agotado|ausgebucht)([-_\\s]|$)`, "i")
 /** Decision 43 (d): the control's class (or its tile's) says sold out, or its text is struck through. */
 function soldByLook(el: Element, classOnly = false): boolean {
   let e: Element | null = el
@@ -492,7 +496,8 @@ function soldByLook(el: Element, classOnly = false): boolean {
 }
 
 // Class names sites give a day or a slot that can't be chosen.
-const UNAVAILABLE_CLASS = /(^|[-_\s])(disabled|unavailable|not-?available|inactive|blocked|sold-?out|booked|is-?full|outside)([-_\s]|$)/i
+// (Round 153: the same layout trap — «list-outside» is a list's bullet position, «is-full-bleed» a width — never a state.)
+const UNAVAILABLE_CLASS = new RegExp(`(^|[-_\\s])(disabled|unavailable|not-?available|inactive|blocked|sold-?out|booked|is-?full${LAYOUT_FULL}|(?<!list-)outside)([-_\\s]|$)`, "i")
 
 const struck = (style: CSSStyleDeclaration) => /line-through/.test(`${style.textDecorationLine ?? ""} ${style.textDecoration ?? ""}`)
 
