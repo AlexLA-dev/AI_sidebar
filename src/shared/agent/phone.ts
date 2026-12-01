@@ -185,7 +185,9 @@ export function chooseDial(options: Array<{ label: string; value?: string; code?
   const withCode = fits.filter((o) => codeOf(o) === code)
   const pool = withCode.filter((o) => !avoid.has(o.label))
   if (!pool.length) return null
-  const low = (s: string) => s.toLocaleLowerCase()
+  // (Round 155's stand, ru: the page's «Соединённые Штаты» and the device's own «Соединенные Штаты» — the names compared
+  // without their marks, ё as е, É as E, both sides alike; the first +1 entry, Canada, had been taken instead.)
+  const low = (s: string) => s.toLocaleLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
   const kept = keep && selected && !avoid.has(selected) ? pool.find((o) => o.label === selected || o.value === selected) : undefined
   const named = names.map((n) => pool.find((o) => low(o.label).includes(low(n)) || (n.startsWith("-") && (low(o.value ?? "").endsWith(low(n)) || low(o.iso ?? "") === low(n.slice(1)))))).find(Boolean)
   const pick = kept ?? named ?? pool[0]

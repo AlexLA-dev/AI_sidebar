@@ -63,3 +63,24 @@ test("57 (b): whether today is free is the page's own sign's — the card for 2�
     assert.equal(laterStart(state([TODAY]), page), null, `${lang} today shown unavailable by the page`)
   }
 })
+
+// The director after r155a-x3 (en dates-decoy ×2): «the first free dates from 1 December 2026», the plan's own 2–4 Dec — the
+// window had started today (the stand's 20 Nov) and 2 Dec was refused as later than it; the request names its first day.
+const FROM1 = {
+  es: "Reserva 2 noches para 2 adultos en las primeras fechas libres desde el 1 de diciembre de 2026 en el Hotel Salamanca.",
+  en: "Book 2 nights for 2 adults at Hotel Salamanca on the first free dates from 1 December 2026.",
+  ru: "Забронируй 2 ночи для 2 взрослых в Отеле Саламанка на первые свободные даты с 1 декабря 2026.",
+  ja: "ホテル・サラマンカで2026年12月1日以降の最初の空いている日程で大人2名、2泊を予約して。"
+} as const
+
+test("57: a request that names its first day starts the window there, not today — the plan's later day moved to it (four scripts)", () => {
+  for (const lang of Object.keys(L) as Lang[]) {
+    const b = { kind: "stay", date: "2026-12-02", dateEnd: "2026-12-04", window: "first_free", personal: false, from: "09:00", until: "21:00", minutes: 15 } as unknown as PlanBooking
+    startToday(b, "2026-11-20", FROM1[lang], lang)
+    assert.deepEqual([b.date, b.dateEnd], ["2026-12-01", "2026-12-03"], lang)
+    // The request's own first day as the plan's: kept.
+    const same = { ...b, date: "2026-12-01", dateEnd: "2026-12-03" } as PlanBooking
+    startToday(same, "2026-11-20", FROM1[lang], lang)
+    assert.equal(same.date, "2026-12-01", lang)
+  }
+})

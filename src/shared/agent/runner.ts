@@ -2620,9 +2620,13 @@ export function dayNamedIn(text: string, day: string, today: string, lang: strin
 export function startToday(b: PlanBooking, today: string, words: string, lang: string): void {
   if (!b.date || b.date <= today || !b.window || !["next_days", "first_free", "this_week", "this_month"].includes(b.window)) return
   if (dayNamedIn(words, b.date, today, lang)) return
+  // (The director after r155a-x3: «the first free dates from 1 December» with the plan's own 2 Dec — the request names its
+  // first day, and the window starts there, not today: the earliest day it names from today on, before the plan's.)
+  const named = daysInText(words, b.date).filter((d) => d >= today && d < b.date).sort()
+  const start = named[0] ?? today
   const nights = b.dateEnd ? Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000) : 0
-  b.date = today
-  if (b.dateEnd && nights > 0) b.dateEnd = addDays(today, nights)
+  b.date = start
+  if (b.dateEnd && nights > 0) b.dateEnd = addDays(start, nights)
 }
 
 export function firstFree(b: PlanBooking, request: string): void {
