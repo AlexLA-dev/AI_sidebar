@@ -17,9 +17,9 @@ const W = {
 } as const
 type Lang = keyof typeof W
 const map = (items: Partial<MapItem>[], text = "") => ({ url: "https://site.example/p", title: "", lang: "", more: 0, part: 1, parts: 1, text, forms: [], items: items.map((i, n) => ({ id: `i${n}`, role: "button", label: "", ...i })) }) as unknown as PageMap
-const v = (m: PageMap, label: string, pressed = false) => {
+const v = (m: PageMap, label: string, pressed: boolean | "unknown" = false) => {
   const it = m.items.find((i) => i.label === label)!
-  const r = classify({ tool: "click", id: it.id } as ToolCall, { map: m, startHost: "site.example", request: "Book a table", confirmedHere: true, policy: { amazon: true }, booking: true, detailTyped: false, ...(pressed ? { bookingPressed: true } : {}) })
+  const r = classify({ tool: "click", id: it.id } as ToolCall, { map: m, startHost: "site.example", request: "Book a table", confirmedHere: true, policy: { amazon: true }, booking: true, detailTyped: false, ...(pressed === "unknown" ? {} : { bookingPressed: pressed }) })
   return `${r.cls}/${r.reason}`
 }
 
@@ -29,7 +29,7 @@ test("46 (a) tightened: a signed-in confirmation dialog — a booking word in it
     // The question as the dialog's own line, and as a control's label.
     const m = map([{ label: w.remind, role: "checkbox", where: "dialog" }, { label: w.ok, where: "dialog" }], `[over the page] ${w.q} ${w.remind}`)
     assert.notEqual(v(m, w.ok), "free/picker_apply", `${lang} the dialog's line`)
-    const n = map([{ label: w.q, role: "heading", where: "dialog" }, { label: w.remind, role: "checkbox", where: "dialog" }, { label: w.ok, where: "dialog" }])
+    const n = map([{ label: w.q, role: "other", where: "dialog" }, { label: w.remind, role: "checkbox", where: "dialog" }, { label: w.ok, where: "dialog" }])
     assert.notEqual(v(n, w.ok), "free/picker_apply", `${lang} a control's label`)
     // A lone checkbox with an OK, no booking word: still not a picker.
     assert.notEqual(v(map([{ label: w.remind, role: "checkbox", where: "dialog" }, { label: w.ok, where: "dialog" }]), w.ok), "free/picker_apply", `${lang} a lone checkbox`)
@@ -42,9 +42,11 @@ test("46 (a) tightened: after a time slot or a book / reserve press, any dialog'
     const picker = map([{ label: w.day, where: "dialog" }, { label: "Wed 2 Dec", where: "dialog" }, { label: w.ok, where: "dialog" }])
     assert.equal(v(picker, w.ok), "free/picker_apply", `${lang} a date picker`)
     assert.notEqual(v(picker, w.ok, true), "free/picker_apply", `${lang} after a slot`)
+    // (Unknown counts as pressed: only an explicit false frees the apply, as detailTyped needs an explicit false.)
+    assert.notEqual(v(picker, w.ok, "unknown"), "free/picker_apply", `${lang} bookingPressed unknown`)
     const guests = map([{ label: w.adults, role: "textbox", where: "dialog", value: "2" }, { label: "+", where: "dialog" }, { label: "−", where: "dialog" }, { label: w.ok, where: "dialog" }])
     assert.equal(v(guests, w.ok), "free/picker_apply", `${lang} guests with counters`)
-    const filters = map([...w.f.map((l) => ({ label: l, role: "checkbox", where: "dialog" as const })), { label: w.apply, where: "dialog" }])
+    const filters = map([...w.f.map((l): Partial<MapItem> => ({ label: l, role: "checkbox", where: "dialog" })), { label: w.apply, where: "dialog" }])
     assert.equal(v(filters, w.apply), "free/picker_apply", `${lang} a filter panel of three`)
   }
 })

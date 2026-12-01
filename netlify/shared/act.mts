@@ -409,7 +409,7 @@ export async function nextStep(input: StepInput, opts: StepOptions): Promise<Ste
       // and the stricter of the two goes.)
       booking: /(^|\n)booking: (table|appointment|stay|rental|slot|ticket)\b/.test(input.plan ?? ""),
       ...(opts.detailTyped === false ? { detailTyped: false } : {}),
-      ...(opts.bookingPressed === true ? { bookingPressed: true } : {})
+      ...(opts.bookingPressed === false ? { bookingPressed: false } : {})
     })
     const item = itemById(input.map, call.id)
     const target = item ? `${item.role} "${item.label.slice(0, 80)}"` : null

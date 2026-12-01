@@ -26,7 +26,7 @@ export interface StepContext {
   // a dialog's or a filter's apply and a booking-worded slot; unknown keeps them cards.
   detailTyped?: boolean
   // Decision 46 (a), tightened: the task pressed a time slot or a «book / reserve» control of the venue already — any
-  // dialog that follows is the booking's own, its apply a card.
+  // dialog that follows is the booking's own, its apply a card. Only an explicit false frees a picker's apply.
   bookingPressed?: boolean
 }
 
@@ -345,7 +345,8 @@ function ctx46(map: PageMap): boolean {
 function pickerApply(map: PageMap, item: MapItem): boolean {
   // (Decision 46 (a), tightened, the director after efbb52cb: once the task pressed a time slot or a book / reserve control,
   // any dialog that follows is the booking's own.)
-  if (pressed46 === true) return false
+  // (Unknown counts as pressed: only an explicit false frees the apply, as detailTyped needs an explicit false.)
+  if (pressed46 !== false) return false
   if (item.where !== "dialog" || item.lock || !APPLY_ONLY.test(item.label) || BOOKING_WORD.test(item.label)) return false
   if (item.label.trim().split(/\s+/).length > 3) return false
   const inside = map.items.filter((i) => i.where === "dialog")

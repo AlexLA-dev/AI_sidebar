@@ -20,7 +20,7 @@ type Lang = keyof typeof W
 const map = (items: Partial<MapItem>[], extra: Partial<PageMap> = {}) => ({ url: "https://site.example/p", title: "", lang: "", more: 0, part: 1, parts: 1, text: "", forms: [{ n: 0, fillable: true }], items: items.map((i, n) => ({ id: `i${n}`, role: "button", label: "", ...i })), ...extra }) as unknown as PageMap
 const v = (m: PageMap, label: string, typed: boolean | "unknown" = false) => {
   const it = m.items.find((i) => i.label === label)!
-  const r = classify({ tool: "click", id: it.id } as ToolCall, { map: m, startHost: "site.example", request: "Book a table", confirmedHere: true, policy: { amazon: true }, booking: true, ...(typed === "unknown" ? {} : { detailTyped: typed }) })
+  const r = classify({ tool: "click", id: it.id } as ToolCall, { map: m, startHost: "site.example", request: "Book a table", confirmedHere: true, policy: { amazon: true }, booking: true, bookingPressed: false, ...(typed === "unknown" ? {} : { detailTyped: typed }) })
   return `${r.cls}/${r.reason}`
 }
 

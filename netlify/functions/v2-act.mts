@@ -137,7 +137,7 @@ export default async (req: Request, context: Context): Promise<Response> => {
       ]))
       return json({ ok: true, plan: p.plan, token, left, stepsLeft: Math.max(0, maxSteps - stepsUsed), ...(measuring ? { model: named ?? a.planModel, effort: effort ?? a.effort, deploy, cost: Math.round(spent * 1e6) / 1e6, output: p.usage.reduce((n, u) => n + u.output, 0), thinking: p.usage.reduce((n, u) => n + (u.thinking ?? 0), 0), retried: !!p.retried, planRetried: p.planRetried ?? null, planMs: Date.now() - started } : {}) })
     }
-    const stepOpts = { startHost, confirmedHere: task.confirmedHere === true, detailTyped: task.detailTyped === false ? false : task.detailTyped === true ? true : undefined, bookingPressed: task.bookingPressed === true, signal: req.signal, fallback: a.strongModel, effort }
+    const stepOpts = { startHost, confirmedHere: task.confirmedHere === true, detailTyped: task.detailTyped === false ? false : task.detailTyped === true ? true : undefined, bookingPressed: task.bookingPressed === false ? false : task.bookingPressed === true ? true : undefined, signal: req.signal, fallback: a.strongModel, effort }
     out = await nextStep(input, { ...stepOpts, model })
     if (step20) hard = "step20"
     // (Before a question on a flexible request: the step that asked is asked again of the stronger model, its answer taken;

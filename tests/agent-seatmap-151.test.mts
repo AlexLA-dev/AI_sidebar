@@ -15,7 +15,7 @@ function run(items: Partial<MapItem>[], text = "") {
     press: async (item) => { s.presses.push(item.label); return "done" },
     type: async () => "done", stopped: async () => false
   }
-  return setDates({ date: "2026-12-04", today: "2026-11-30" }, io).then(() => s.presses)
+  return setDates({ date: "2026-12-04", byDays: false, from: "17:00", until: "21:00", today: "2026-11-30" }, io).then(() => s.presses)
 }
 
 test("a seat map's numbers aren't days: seat 4 is never pressed for 4 Dec (four scripts' trip headers)", async () => {
@@ -27,7 +27,7 @@ test("a seat map's numbers aren't days: seat 4 is never pressed for 4 Dec (four 
 
 test("a calendar of bare day numbers under its month header still takes the day (four scripts)", async () => {
   for (const month of ["December 2026", "Aralık 2026", "Декабрь 2026", "2026年12月"]) {
-    const days = Array.from({ length: 31 }, (_, i) => ({ role: "button", label: String(i + 1) }))
+    const days = Array.from({ length: 31 }, (_, i): Partial<MapItem> => ({ role: "button", label: String(i + 1) }))
     assert.deepEqual(await run(days, month), ["4"], month)
   }
 })
