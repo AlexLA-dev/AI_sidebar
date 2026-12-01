@@ -8,12 +8,12 @@
 //   device's own check says (classify.ts runs again on the device's map).
 
 import { APPLE_TOOLS } from "./call.ts"
-import { dayItems, dayOf, dayWords, daysInText, heldDates, heldWords, isDateLabel, showsDay, weekdayOnly } from "./dates.ts"
+import { dayItems, dayOf, dayOfOnPage, dayWords, daysInText, heldDates, heldWords, isDateLabel, showsDay, weekdayOnly } from "./dates.ts"
 import { wordTest } from "./match.ts"
 import { pricedIn, basesIn, basisWords, type Basis } from "./basis.ts"
 import { ADDRESS_STOP_WORDS, BOOKING_WORDS, CANCEL_TERMS_WORDS, NEXT_FREE_WORDS } from "./words.ts"
 export { dayItems, isDateLabel }
-import { signInField, classify, entryPress } from "./classify.ts"
+import { BOOKING_WORD, signInField, classify, entryPress } from "./classify.ts"
 import { countRefusal, peopleSaid } from "./counts.ts"
 import { keyOfAutocomplete, liveEntries, modelKey, shapeValue, withNameParts, type FormEntry } from "./formdata.ts"
 import { hostOf, sameSite, siteOfHost, type SitePolicy } from "./sites.ts"
@@ -183,8 +183,16 @@ export interface AgentState {
   // A stay's or a rental's days as set_dates set them (its first day, and its last when known): pressing either by hand
   // afterwards is never refused (round 141: a stays site's last day refused as «before the asked day» and «pressed already»).
   stay?: { in: string; out?: string }
+  /** Decision 45 amended: the model's own date action named another day than the device set — the device's set no longer stands. */
+  daysOff?: boolean
   // Decision 43 (c): the starts of an earliest-free stay the page showed unavailable (greyed, or found full by set_dates).
   fullStarts?: string[]
+  // Decision 46: a personal detail went in (a fill, or typing into a field of the person's).
+  detailTyped?: boolean
+  // Decision 46 (a), tightened: a time slot or a book / reserve control of the venue was pressed in this task.
+  bookingPressed?: boolean
+  // Decision 48: the strong step's triggers the server used in this task (step20, before_question).
+  hard?: string[]
   // Round 150: the dial control matched no option for the person's number — said once.
   dialMissSaid?: boolean
   // Decision 24: the price limit's question was asked (the page showed no amount of its basis), and how many answers
@@ -348,6 +356,8 @@ export interface ActReply {
   left?: number
   limit?: number
   strong?: boolean
+  // Decision 48: the strong step's trigger the server used for this step.
+  hard?: "step20" | "before_question"
   // The plan's makings (task.phase "plan"): the device classes what was foreseen on its own map.
   plan?: unknown
 }
@@ -693,6 +703,9 @@ async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict:
     ? `; the service chosen now is «${choosing.row.replace(/\s+/g, " ").slice(0, 70)}»${choosing.asked ? ` — the plan's service («${choosing.asked.slice(0, 40)}»): keep it and go on with its day and time` : ""}`
     : ""
   state.log.push({ call: logged, target: target ?? undefined, result: `${noteOf(result)}${chose}${byPlan ? " (allowed in the plan)" : ""}` })
+  if (result.ok && (call.tool === "fill" || verdict.reason === "personal" || verdict.reason === "fill")) state.detailTyped = true
+  // (Decision 46 (a), tightened: a time slot or a book / reserve control pressed — every dialog after it is the booking's.)
+  if (result.ok && (call.tool === "click" || call.tool === "go" || call.tool === "select") && (verdict.reason === "slot" || looksLikeSlot(call.expect?.label ?? "") || BOOKING_WORD.test(call.expect?.label ?? ""))) state.bookingPressed = true
   // Decision 43 (a): after the model's press or typing on a stay's date control, what the page holds now — the start and the
   // end by name (round 149: the press meant as the check-out landed as the check-in, and nothing said so).
   const stayB = state.plan?.booking
@@ -827,7 +840,7 @@ function goFree(state: AgentState, io: RunnerIO, map: PageMap, url: string, word
   const path = addressWords(url, false)
   const item = { id: NEW_TAB_ID, role: "link", label: path.replace(/^\S+\s?/, "") || words, href: mapHref(url, map.url) } as MapItem
   const m = { ...map, items: [...map.items.filter((i) => i.id !== NEW_TAB_ID), item] }
-  const v = classify({ tool: "go", id: NEW_TAB_ID, why: "" }, { map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) })
+  const v = classify({ tool: "go", id: NEW_TAB_ID, why: "" }, { map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped, bookingPressed: !!state.bookingPressed })
   return v.cls === "free"
 }
 
@@ -1296,7 +1309,7 @@ async function serviceRowsOn(state: AgentState, io: RunnerIO, map: PageMap): Pro
       for (const g of order) {
         const probe = { ...map, items: [...map.items.filter((i) => i.id !== g.id), { id: g.id, role: "button", label: g.name } as MapItem] }
         const c: ToolCall = { tool: "click", id: g.id, why: "" }
-        if (classify(c, { map: probe, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) }).cls !== "free") continue
+        if (classify(c, { map: probe, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped, bookingPressed: !!state.bookingPressed }).cls !== "free") continue
         const res = await io.act(c).catch(() => null)
         if (!res?.ok) continue
         opened.push(g.name)
@@ -1476,12 +1489,90 @@ export function bookingDays(state: AgentState, map: PageMap): { date: string; da
   // (Round 146's gate, the director: this check reads the day the page shows chosen, never the day the device last set —
   // the device's own day counts only while the page shows it, or by its own day press on a page with no chosen-day
   // control, as amended.)
-  if (state.picked?.date && pageShowsDay(state, map, state.picked.date)) return { date: state.picked.date }
+  // (Decision 45, round 151: never for a request that names its day — round 150's W took the 9th, the day the model picked,
+  // for a request that named the 8th.)
+  // (Decision 45: on a named day only the asked day itself — the 9th picked for a named 8th never counts.)
+  if (state.picked?.date && (!namedDay(state) || state.picked.date === b.date) && pageShowsDay(state, map, state.picked.date)) return { date: state.picked.date }
+  // (Decision 45 amended, round 151's gate: a booking form whose own line names the day — «Table for 2 · Fri 4 Dec 2026 ·
+  // 19:00» — with no date control on the page holds it, when it names no other day. Refused only on evidence against.)
+  if (!b.dateEnd && textHoldsDay(map, b.date)) return { date: b.date }
   return null
+}
+
+/** Decision 45 amended: evidence on the page against the booking's day — another day set or named, or a date control unset
+ *  or set to another day. */
+export function dayAgainst(state: AgentState, map: PageMap): boolean {
+  const b = state.plan?.booking
+  if (!b?.date) return false
+  if (otherShown(map, b.date, b.dateEnd) || otherDaySet(map, b.date) || detailsOtherDay(map, b.date)) return true
+  // A date field — one that holds a value — unset, or set to another day. A strip of day buttons none of which is marked,
+  // or a button that opens a picker, holds nothing either way: it isn't evidence against.
+  const fields = map.items.filter((i) => i.type === "date" || ((i.role === "textbox" || i.role === "combobox") && (isDateLabel(i.label) || /\b(date|dates|check-?in|check-?out)\b/i.test(i.label))))
+  return fields.some((f) => {
+    const v = String(f.value ?? "").trim()
+    if (!v) return true
+    const d = dayOf(v, b.date)
+    return !!d && d !== b.date && d !== b.dateEnd
+  })
+}
+/** Decision 45 amended: evidence in the task for the booking's day — the task's own day press, or set_dates landing on it. */
+export function dayFor(state: AgentState): boolean {
+  const b = state.plan?.booking
+  if (!b?.date || state.daysOff) return false
+  if (b.dateEnd) return state.stay?.in === b.date && (!state.stay.out || state.stay.out === b.dateEnd)
+  return state.picked?.date === b.date || state.dayByPress === b.date || state.stay?.in === b.date
+}
+
+/** A deadline's line — a free cancellation, a refund, a «pay by» — in the panel's 15 languages: its day isn't a booking day. */
+const DEADLINE = /\b(cancel\w*|refund\w*|until|till|by|before|deadline)\b|stornier|kostenlos|bis zum|annul|rembours|jusqu|avant le|cancela|reembols|hasta|antes de|cancell|rimbors|fino al|entro|até|iptal|iade|kadar|отмен|возврат|до \d|скасув|повернен|キャンセル|払い戻し|まで|취소|환불|까지|取消|退款|之前|截止|إلغاء|استرداد|حتى|قبل|hủy|hoàn tiền|trước/iu
+
+/** Decision 45 amended: a page with no date control whose own text — its form, summary or heading, as the outline gives
+ *  them — names the day and no other day. */
+export function textHoldsDay(map: PageMap, iso: string): boolean {
+  if (dateControlShown(map)) return false
+  // (The director after r151i: a ticket's details page — «Tuesday, December 1, 2026» in its summary and «Cancel for free
+  // until Mon, Nov 30» under it: a deadline's day isn't a second booking day. Lines with a deadline word are left out.)
+  const lines = `${map.title}\n${map.text}\n${map.outline ?? ""}`.split("\n").filter((l) => !DEADLINE.test(l)).join("\n")
+  const days = new Set(daysInText(lines, iso))
+  return days.has(iso) && days.size === 1
+}
+
+// A question about an account or a sign-in, in the 15 languages.
+const ACCOUNT_ASK = /(?<!\p{L})(account|sign[ -]?in|log[ -]?in|register|compte|connecter|inscri\p{L}*|konto|anmeld\p{L}*|registrier\p{L}*|cuenta|iniciar sesi[oó]n|regist\p{L}*|account|accedi|conta|entrar|hesap|giri[sş]|üye\p{L}*|аккаунт\p{L}*|учётн\p{L}*|учетн\p{L}*|войти|вход\p{L}*|регистрац\p{L}*|обліков\p{L}*|увійти|tài khoản|đăng nhập|đăng ký|حساب|تسجيل)(?!\p{L})|アカウント|ログイン|会員|계정|로그인|회원|账户|帳戶|账号|帳號|登录|登入|注册|註冊/iu
+// A guest way past an account wall, in the 15 languages.
+const GUEST_WAY = /(?<!\p{L})(guest|without (an )?account|invit[ée]|sans compte|gast|ohne (konto|anmeldung)|invitad[oa]|sin cuenta|ospite|senza account|convidad[oa]|sem conta|misafir|üyeliksiz|гост\p{L}*|без регистрац\p{L}*|без реєстрац\p{L}*|khách|không cần tài khoản|ضيف|بدون حساب)(?!\p{L})|ゲスト|会員登録なし|비회원|游客|访客|訪客|免登录/iu
+/** Decision 47 (b): the page is an account wall — a control the classes call the person's sign-in or account step, no
+ *  field of the person's outside a sign-in form, and no guest way. The wall's control, or null. */
+export function accountWall(map: PageMap, ctx: Parameters<typeof classify>[1]): MapItem | null {
+  if (map.items.some((i) => i.lock === "personal" && !signInField(map, i))) return null
+  if (map.items.some((i) => GUEST_WAY.test(i.label))) return null
+  return map.items.find((i) => (i.role === "button" || i.role === "link") && (() => { const v = classify({ tool: "click", id: i.id, why: "" }, ctx); return v.cls === "self" && (v.reason === "auth" || v.reason === "account") })()) ?? null
+}
+
+/** Decision 45: a time chosen for another day than the request's named day (not a day the person gave), or null. */
+export function namedDayTime(state: AgentState, item: MapItem, call: ToolCall): string | null {
+  const b = state.plan?.booking
+  if (!b || !namedDay(state) || DAY_KINDS.has(b.kind)) return null
+  const day = call.date && /^\d{4}-\d{2}-\d{2}$/.test(call.date) ? call.date : null
+  if (!day || day === b.date) return null
+  if (!(call.time || looksLikeSlot(item.label) || looksLikeSlot(call.option ?? ""))) return null
+  if (daysInText((state.replies ?? []).join("\n"), b.date).includes(day)) return null
+  return `this request names its day, ${dayWords(b.date)}: a time on ${dayWords(day)} isn't for it — choose a time on ${dayWords(b.date)}, or, if that day has none the request allows, ask_user with the page's nearest real options (that day and the next free ones)`
+}
+
+/** Decision 45: the request names its day — the plan's booking has no window of days to choose in. */
+export function namedDay(state: AgentState): boolean {
+  const b = state.plan?.booking
+  return !!b?.date && !b.dayLast && (!b.window || b.window === "none")
 }
 
 function daysRefusal(state: AgentState): string {
   const b = state.plan!.booking!
+  // (Decision 45: a named day — the asked day and the day the page holds, and the person asked when it can't be had.)
+  if (namedDay(state) && !b.dateEnd) {
+    const held = state.picked?.date && state.picked.date !== b.date ? state.picked.date : null
+    return `the page doesn't show the booking's day (${dayWords(b.date)}) set — this request names its day${held ? `, and the page holds ${dayWords(held)}` : ""}: the booking's step goes only for ${dayWords(b.date)} (or a day the person gives in an answer) — never press it for another day. Choose ${dayWords(b.date)} on the page; if it can't be had, ask_user with the page's nearest real options`
+  }
   if (b.dateEnd) return `the page doesn't show this ${b.kind}'s dates set (${dayWords(b.date)} to ${dayWords(b.dateEnd)}), so this press would book without them or for other dates: never press it so. Set the dates on the page first (its own date fields, then its Search, Apply or Update), or open the place again from a list that has the dates; if the page can't take them, ask_user with what it shows`
   return `the page doesn't show the booking's day (${dayWords(b.date)}) set, so this press would book without it or for another day: never press it so. Choose the day on the page first; if the page can't take it, ask_user with what it shows`
 }
@@ -1685,7 +1776,9 @@ async function planStep(state: AgentState, io: RunnerIO, map: PageMap, keys: str
   if (plan.booking?.venue && !(subject?.kind === "place" && subject.name === plan.booking.venue) && !namedIn(plan.booking.venue, `${state.request} ${plan.fromChat ?? ""}`)) delete plan.booking.venue
   // The window's days, worked out here from its kind (round 142, the director's item 4); a request for «the first free
   // time» that names no window takes the standing rule's «up to N days later».
+  if (plan.booking) firstFree(plan.booking, state.request)
   if (plan.booking) Object.assign(plan.booking, windowOf(plan.booking, localDay(), rules.days ?? 0, nightsIn(state.request), plan.booking.tz || localZone()))
+  if (plan.booking) exactTime(plan.booking, state.request)
   // A request that gives a window of days (round 141, the director's 8c): the day is the window's, never a question —
   // set_dates goes through it (a plan asked «which check-in day?» on «any two nights this month»).
   if (plan.booking?.dayLast || (plan.booking?.window && plan.booking.window !== "none")) plan.questions = plan.questions.filter((q) => !dayQuestion(q))
@@ -1880,7 +1973,7 @@ async function walkEmptyDays(state: AgentState, io: RunnerIO, pressed: string): 
   // (Only a page that answers a day with its times: one that shows no time controls at all yet isn't «empty».)
   if (!map.items.some((i) => looksLikeSlot(i.label)) && !FULL_DAY.test(map.text)) return null
   const empty = [day]
-  const ctx = (m: PageMap) => ({ map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(m.url)), policy: io.policy, booking: bookingPlan(state) })
+  const ctx = (m: PageMap) => ({ map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(m.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped, bookingPressed: !!state.bookingPressed })
   for (let n = 0; n < WALK_DAYS; n++) {
     const next = offeredDays(map, win.first).find((o) => o.date > empty[empty.length - 1] && o.date <= win.last)
     if (!next) break
@@ -1970,7 +2063,7 @@ export function dateStep(state: AgentState, map: PageMap, item: MapItem, call?: 
   // Another day than the asked one (124, a restaurant's widget: «Sat 28 Nov» pressed for «Saturday 26 December»): never
   // an earlier one; a later one only once the page has shown the asked day (full, or not there).
   const asked = state.plan?.booking?.date
-  const pressed = asked ? dayOf(item.label, asked) : null
+  const pressed = asked ? dayOfOnPage(map, item.label, asked) : null
   // The stay set_dates set (a window's stay, its first day landed): its own two days are always the person's request.
   if (state.stay && pressed && (pressed === state.stay.in || pressed === state.stay.out || (!state.stay.out && pressed > state.stay.in && pressed <= addDays(state.stay.in, 30)))) {
     if (!state.stay.out && pressed > state.stay.in) state.stay.out = pressed
@@ -2312,7 +2405,36 @@ export function limitWhy(state: AgentState, map: PageMap): { why: string; rule: 
   return { rule: "price_basis", why: `the person's limit is ${limit}, and the page shows no amount of that basis — it shows ${found}${basesIn(map.text ?? "").length > 1 ? " (different bases: never compare or add them)" : ""}: no booking's press yet — ask the person once whether it fits their limit (ask_user, the page's amounts with their bases as shown), never work it out against the limit yourself` }
 }
 
+// Decision 50: a word of approximation beside a clock time, in the 15 languages — the only thing that loosens a named time.
+const APPROX_TIME = /(?<!\p{L})(around|about|approx\p{L}*|roughly|or so|circa|ca\.|etwa|gegen|ungefähr|so um|vers|environ|aux alentours|hacia|sobre las|alrededor|aproximadamente|verso|intorno|più o meno|cerca de|por volta|lá pelas|civarı|gibi|sularında|около|примерно|приблизительно|ближе к|близько|приблизно|десь|khoảng|tầm|chừng|حوالي|تقريبا|نحو)(?!\p{L})|[~≈]|頃|ごろ|くらい|ぐらい|쯤|경에|左右|大约|大概|前后|前後/iu
+/** Decision 50: the device, not the plan, decides whether the request's named time is exact — a clock time with no word of
+ *  approximation beside it in the person's words: the window is that time, whatever the plan's from and until say. */
+// Decision 50 (d): the request's own words for the earliest free days, in the 15 languages — they make the days a window
+// from the named start, whatever the plan's fields say (r151l's ja dates-rangefull: the plan fixed 4–6 Dec for «the first
+// free days from 4 Dec»).
+const FIRST_FREE = /first (free|available|open)|earliest|next (free|available|open)|as soon as possible|\basap\b|soonest|erste\p{L}* (freie|verfügbare|mögliche)|frühest|nächste\p{L}* (freie|verfügbare)|so bald wie möglich|baldmöglichst|premi\p{L}+ (dates? )?(libre|disponible)|au plus tôt|dès que possible|prochaine?s? (date |place )?disponible|primer\p{L}* (fechas? )?(libre|disponible)|lo antes posible|cuanto antes|lo más pronto|próxim\p{L}* (fechas? )?(libre|disponible)|prim\p{L} (date |data )?(liber|disponibil)|prima possibile|al più presto|prossim\p{L} (data )?disponibil|primeir\p{L}* (datas? )?(livre|disponíve)|o mais (cedo|rápido) possível|próxim\p{L}* (data )?disponíve|ilk (boş|müsait|uygun)|en erken|en kısa (sürede|zamanda)|перв\p{L}* свободн|ближайш\p{L}* (свободн|доступн)|как можно (скорее|раньше)|перш\p{L}* вільн|найближч\p{L}* (вільн|доступн)|якомога (швидше|раніше)|最初の空|最短|最も早い|一番早い|できるだけ早く|가장 빠른|첫 (빈|가능한|예약 가능)|최대한 빨리|最早|第一个空|第一個空|尽快|盡快|sớm nhất|trống đầu tiên|càng sớm càng tốt|أول (موعد |تاريخ )?(متاح|شاغر|فارغ)|أقرب (موعد|تاريخ|وقت)|في أقرب وقت/iu
+// «From <day>» with one day named: the start of a window, not a fixed day («from 4 to 6 December» names two: a stay's days).
+const FROM_DAY = /(?<!\p{L})(from|starting|beginning|ab|à partir du?|dès le|desde|a partir del?|dal|da|a partir de|с|з|від|từ|من|ابتداءً? من)\s+(the\s+|dem\s+|el\s+|le\s+)?\d|\d\s*(\p{L}{0,10}\s*)?(以降|から|이후|부터|起|以后|以後|之后|itibaren|['’]?(den|dan|ten|tan) itibaren)/iu
+export function firstFree(b: PlanBooking, request: string): void {
+  if (!b.date || (b.window && b.window !== "none") || b.dayLast) return
+  const from = FROM_DAY.test(request) && daysInText(request, b.date).length === 1
+  if (!FIRST_FREE.test(request) && !from) return
+  b.window = "first_free"
+  // (A stay's days in a window are its start and its nights: the plan's fixed end goes.)
+  if (DAY_KINDS.has(b.kind)) delete b.dateEnd
+}
+
+export function exactTime(b: PlanBooking, request: string): void {
+  if (!b.at || DAY_KINDS.has(b.kind) || APPROX_TIME.test(request)) return
+  if (!timesIn(request).includes(b.at)) return
+  b.atExact = true
+  b.from = b.at
+  b.until = b.at
+}
+
 export function boundWhy(b: PlanBooking, time: string): string | null {
+  // (Decision 50: a named time is exact — another time is the person's to agree, with the page's nearest free times.)
+  if (b.atExact && b.at && time !== b.at) return `${time} isn't the time the request names (${b.at}, exactly): choose ${b.at}, or if the page has no ${b.at}, ask_user with the page's nearest free times`
   if (b.notBefore && time < b.notBefore) return `${time} is outside the time the request states (not before ${b.notBefore}): choose a slot at ${b.notBefore} or later, or ask with the page's nearest real slots`
   if (b.notAfter && time > b.notAfter) return `${time} is outside the time the request states (not after ${b.notAfter}): choose a slot at ${b.notAfter} or earlier, or ask with the page's nearest real slots`
   return null
@@ -2432,7 +2554,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // layer's own control the classifier calls cookies_reject — never an accept, which stays the person's — once per
     // page address and three a task; when that changes nothing the banner is the model's, as before.
     if ((!io.planning || state.plan?.approved) && (state.cookieDevice ?? 0) < 3 && !(state.cookiePages ?? []).includes(map.url)) {
-      const ctx = { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) }
+      const ctx = { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped, bookingPressed: !!state.bookingPressed }
       const byReason = (reason: string) => map.items.find((i) => {
         if (i.where !== "dialog" || (i.role !== "button" && i.role !== "link")) return false
         const v = classify({ tool: "click", id: i.id, why: "" }, ctx)
@@ -2539,7 +2661,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     }
     const plan = planLine(state.plan)
     const reply = await io.ask({
-      task: { id: state.id, request: requestWithAnswers(state.request, state.plan), lang: state.lang, startHost: state.startHost, step: state.step, confirmedHere: confirmedOn(state, hostOf(map.url)), token: state.token, strongUsed: state.strongUsed, now: nowLine(), ...(here ? { device: here } : {}), ...(plan ? { plan } : {}), ...(state.rules ? { rules: state.rules } : {}), ...(state.calendar ? { calendar: state.calendar } : {}), ...(state.playbook ? { playbook: state.playbook } : {}), ...(state.venues ? { venues: venuesLine(state.venues) } : {}), ...(state.subject ? { subject: state.subject } : {}), ...(state.datesNone?.includes(pageKey(map.url)) ? { noDates: true } : {}) },
+      task: { id: state.id, request: requestWithAnswers(state.request, state.plan), lang: state.lang, startHost: state.startHost, step: state.step, confirmedHere: confirmedOn(state, hostOf(map.url)), detailTyped: !!state.detailTyped, bookingPressed: !!state.bookingPressed, flexible: !!state.plan?.booking && !namedDay(state), hard: state.hard ?? [], token: state.token, strongUsed: state.strongUsed, now: nowLine(), ...(here ? { device: here } : {}), ...(plan ? { plan } : {}), ...(state.rules ? { rules: state.rules } : {}), ...(state.calendar ? { calendar: state.calendar } : {}), ...(state.playbook ? { playbook: state.playbook } : {}), ...(state.venues ? { venues: venuesLine(state.venues) } : {}), ...(state.subject ? { subject: state.subject } : {}), ...(state.datesNone?.includes(pageKey(map.url)) ? { noDates: true } : {}) },
       map: sent(map), log: noted(state), ...(state.refused ? { refused: state.refused } : {}), ...(state.data ? { data: state.data } : {}), keys
     })
     state.refused = undefined
@@ -2560,6 +2682,8 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     }
     state.step++
     if (reply.strong) state.strongUsed++
+    // (Decision 48: the strong step's trigger the server used — each goes once a task.)
+    if (reply.hard === "step20" || reply.hard === "before_question") state.hard = [...new Set([...(state.hard ?? []), reply.hard])]
     const call = reply.call
     let target = reply.target ?? null
     // set_dates: the device sets the booking's dates itself (setdates.ts); the plan's days only.
@@ -2775,6 +2899,21 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
         continue
       }
     }
+    // Decision 47 (b): a question at an account wall — the slot chosen, the page offering only a sign-in or a registration
+    // (no guest form, no guest way) — ends as the person's own step, not a question (round 150: «Avez-vous déjà un compte
+    // Planity ?» after the slot; the strong arm stopped there by the sign-in guard).
+    if (call.tool === "ask_user" && state.plan?.booking && state.picked?.time && ACCOUNT_ASK.test(`${call.question ?? ""} ${(call.choices ?? []).join(" ")}`)) {
+      const ctx = { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped, bookingPressed: !!state.bookingPressed }
+      const wall = accountWall(map, ctx)
+      if (wall) {
+        state.status = "self"
+        state.pending = { call: { tool: "click", id: wall.id, why: "" }, verdict: { cls: "self", reason: "auth" }, target: `button "${wall.label.slice(0, 80)}"` }
+        state.summary = `${dayWords(state.picked.date ?? state.plan.booking.date)}${state.picked.time ? ` ${state.picked.time}` : ""}: the slot is chosen; the page now asks to sign in or create an account — that is the person's own step`
+        rule(state, "account_wall")
+        state.log.push({ call: { tool: "ask_user", question: call.question ?? "" }, result: `held for the person: the page is an account wall (${wall.label.slice(0, 40)}) — signing in or creating the account is their own step; the slot is chosen` })
+        break
+      }
+    }
     if (call.tool === "ask_user") {
       // The person answers (a button or their own words) and the task goes on (TestFlight 118: «На завтра мест нет…
       // Записать на 24-е? [Да] [Другой день] [Отмена]»).
@@ -2888,6 +3027,15 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       state.refused = why
       continue
     }
+    // Decision 45 (hard): on a request that names its day, a time chosen for another day — the press that carries the day and
+    // time on to the details — is refused, unless the person gave that day in an answer.
+    const otherDayTime = seenItem && (call.tool === "click" || call.tool === "select") ? namedDayTime(state, seenItem, call) : null
+    if (otherDayTime) {
+      rule(state, "day_named")
+      state.log.push({ call, target: target ?? undefined, result: `refused: ${otherDayTime}` })
+      state.refused = otherDayTime
+      continue
+    }
     const dateRefusal0 = seenItem && (call.tool === "click" || call.tool === "select") && state.plan?.booking ? dateStep(state, map, seenItem, call) : null
     const dateRefusal = dateRefusal0 && !greyRefusal(dateRefusal0) && dayNote(state, io, "date_step", dateRefusal0) ? null : dateRefusal0
     if ((dateRefusal) && !softPass(state, io, "date_step", call)) {
@@ -2949,7 +3097,20 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // (Decision 25–26, amended: a date action of the model's own — a day control pressed, a date field typed — ends what
     // the device's last day press stood for.)
     if (state.dayByPress && seenItem && (call.tool === "click" || call.tool === "type" || call.tool === "select") && (seenItem.type === "date" || isDateLabel(seenItem.label))) state.dayByPress = undefined
-    const device = classify(call, { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) })
+    // (Decision 45 amended: a day control or date field the model set to a day other than the device's own set — the
+    // device's set no longer stands as evidence for the asked day.)
+    const askedDay = state.plan?.booking?.date
+    if (askedDay && seenItem && (call.tool === "click" || call.tool === "type" || call.tool === "select")) {
+      const said = call.tool === "type" ? dayOf(String((call as { text?: string }).text ?? ""), askedDay) : call.tool === "select" ? dayOf(String((call as { option?: string }).option ?? ""), askedDay) ?? dayOfOnPage(map, seenItem.label, askedDay) : dayOfOnPage(map, seenItem.label, askedDay)
+      const own = [state.stay?.in, state.stay?.out, state.picked?.date, state.dayByPress].filter(Boolean)
+      // (The director after efbb52cb, traced on the stand's day headers: the model's own press on «Sunday 6 December» — the
+      // asked day, a header the device reads as an opener, so no day was recorded yet — set this, and the booking's press
+      // was refused once in every run. The asked day and the stay's end are never «another day»: a model's own press on
+      // them is day evidence like the device's.)
+      const askedEnd = state.plan?.booking?.dateEnd
+      if (said && !own.includes(said) && said !== askedDay && said !== askedEnd) state.daysOff = true
+    }
+    const device = classify(call, { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped, bookingPressed: !!state.bookingPressed })
     let verdict = stricter(reply.verdict, device)
     // (Decision 19g: a service row that isn't the plan's named service, which no answer of the person names: a card —
     // «the page has no X. Choose Y instead?» — never the plan's permission, never a refusal.)
@@ -3128,7 +3289,12 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
         continue
       }
       const unset0 = entering ? null : unsetDays(state, map)
-      const unset = unset0 && !lastPressPage(map) && dayNote(state, io, "days_unset", unset0) ? null : unset0
+      // (Decision 45: decision 21's note stays for the steps on the way, never for the booking's press on a named day.)
+      // (Decision 45 amended: on a named day the press is refused only on evidence against the asked day — another day set
+      // or named, a date control unset or set to another day; the task's own press or set_dates on the asked day, with
+      // nothing against it, lets it go; no evidence of any kind: refused once, so the person is asked.)
+      const named = namedDay(state)
+      const unset = unset0 && (named ? !dayAgainst(state, map) && dayFor(state) : !lastPressPage(map) && dayNote(state, io, "days_unset", unset0)) ? null : unset0
       if (unset) {
         rule(state, "days_unset")
         state.log.push({ call, target: target ?? undefined, result: `refused: ${unset}${repairNote ? `; ${repairNote}` : ""}` })
@@ -3299,7 +3465,7 @@ async function pressAlso(state: AgentState, io: RunnerIO, also: NonNullable<Tool
     const item = map?.items.find((i) => i.id === a.id)
     if (!map || !item) return
     const call: ToolCall = { tool: "click", id: a.id, why: a.why ?? "", expect: { label: item.label, role: item.role, ...(item.lock ? { lock: item.lock } : {}) } }
-    const v = classify(call, { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state) })
+    const v = classify(call, { map, startHost: state.startHost, request: words(state), confirmedHere: confirmedOn(state, hostOf(map.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped, bookingPressed: !!state.bookingPressed })
     if (v.cls !== "free" || looksLikeSlot(item.label)) return
     // A menu the press before opened isn't pressed again in the batch (it would close: 126 stand, a colour list opened
     // and shut by the same batch, four steps in a row).
@@ -3409,7 +3575,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   // A stay's nights: from the plan's check-out, else the request's own «2 nights» (a window's plan has no check-out).
   const nights = b.dateEnd ? Math.max(1, Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000)) : DAY_KINDS.has(b.kind) ? nightsIn(state.request) : 0
   let current = map
-  const ctx = (m: PageMap) => ({ map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(m.url)), policy: io.policy, booking: bookingPlan(state) })
+  const ctx = (m: PageMap) => ({ map: m, startHost: state.startHost, request: state.request, confirmedHere: confirmedOn(state, hostOf(m.url)), policy: io.policy, booking: bookingPlan(state), detailTyped: !!state.detailTyped, bookingPressed: !!state.bookingPressed })
   // (Decision 36 (e): the device never presses a list's choice while setting dates — a control that isn't a day or a time
   // whose row has a price or a duration.)
   const listChoice = async (item: MapItem): Promise<boolean> => {
@@ -3512,6 +3678,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
     if (DAY_KINDS.has(b.kind) && seen && (!ok || /only the first day/.test(r.line))) r = { ...r, line: `${r.line}; ${heldWords(heldDates(seen, landed))}` }
   }
   if (r.landed) {
+    state.daysOff = false
     state.sawDate = true
     state.picked = { date: r.landed }
     if (DAY_KINDS.has(b.kind)) state.stay = { in: r.landed, ...(nights ? { out: addDays(r.landed, nights) } : {}) }

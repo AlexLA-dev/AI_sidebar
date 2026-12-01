@@ -27,6 +27,14 @@ const planned = (date = "2026-12-04"): AgentState => {
   st.plan = { steps: [], questions: [], perms: ["submit"], self: [], prices: [], approved: true, booking: { kind: "appointment", date, personal: false, from: "09:00", until: "21:00", minutes: 45 } } as never
   return st
 }
+// (Round 151, decision 45: decision 21's note on the booking's press stays only for a request with a window of days; on a
+// request that names its day that press is refused.)
+const windowed = (date = "2026-12-04"): AgentState => {
+  const st = planned(date)
+  ;(st.plan as any).booking.window = "this_week"
+  ;(st.plan as any).booking.dayLast = "2026-12-06"
+  return st
+}
 const SUBMIT = { cls: "confirm", reason: "submit" }
 const refusedUnset = (st: AgentState) => st.log.some((l) => /^refused: the page doesn't show the booking's day/.test(l.result ?? ""))
 
@@ -41,11 +49,13 @@ test("days_unset: an entry press (a specialist's link, «Book») on a page with 
   }
 })
 
-test("days_unset: the same press with a date control on the page and the asked day not set isn't refused (decision 21: a note, not the booking's last press)", async () => {
+test("days_unset: the same press with a date control on the page and the asked day not set isn't refused in a window (decision 21: a note); refused on a named day (45)", async () => {
   const m = () => page([{ label: "Sat 28 Nov", state: ["selected"] }, { label: "Book" }])
-  const st = await drive(planned(), io(m, [{ tool: "click", id: "2", verdict: SUBMIT }]))
+  const st = await drive(windowed(), io(m, [{ tool: "click", id: "2", verdict: SUBMIT }]))
   assert.ok(!refusedUnset(st), st.log.map((l) => l.result).join(" | "))
   assert.equal(st.status, "confirm", "the press goes on to its «Do it?»")
+  const named = await drive(planned(), io(m, [{ tool: "click", id: "2", verdict: SUBMIT }]))
+  assert.ok(refusedUnset(named), named.log.map((l) => l.result).join(" | "))
 })
 
 test("21: the day press goes, with the rule said once as a note the model reads next", async () => {
@@ -66,8 +76,11 @@ test("21: a greyed day stays refused", async () => {
 
 test("21: days unset — a note before the details, a refusal on the booking's last press", async () => {
   const early = () => page([{ label: "Sat 28 Nov", state: ["selected"] }, { label: "Continue" }], { forms: [] })
-  const a = await drive(planned(), io(early, [{ tool: "click", id: "2", verdict: SUBMIT }]))
+  const a = await drive(windowed(), io(early, [{ tool: "click", id: "2", verdict: SUBMIT }]))
   assert.ok(!refusedUnset(a), a.log.map((l) => l.result).join(" | "))
+  // (45: on a named day, the press that carries another day on is refused.)
+  const n = await drive(planned(), io(early, [{ tool: "click", id: "2", verdict: SUBMIT }]))
+  assert.ok(refusedUnset(n), n.log.map((l) => l.result).join(" | "))
   const last = () => page([{ label: "Sat 28 Nov", state: ["selected"] }, { role: "textbox", label: "Name", lock: "personal", value: "Alex Test" }, { label: "Book" }])
   const b = await drive(planned(), io(last, [{ tool: "click", id: "3", verdict: SUBMIT }]))
   assert.ok(refusedUnset(b), b.log.map((l) => l.result).join(" | "))

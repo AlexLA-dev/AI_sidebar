@@ -64,6 +64,8 @@ export interface DatesResult {
 const APPLY = /^\s*(apply|done|ok|select dates|confirm dates|save dates|применить|готово|выбрать|застосувати|готово|anwenden|übernehmen|fertig|appliquer|terminé|valider les dates|aplicar|listo|hecho|applica|fatto|conferma date|concluir|pronto|uygula|tamam|適用|完了|決定|적용|완료|확인|应用|完成|确定|套用|確定|تطبيق|تم|áp dụng|xong|chọn)\s*$/iu
 // A picker's «next month» (its words, or what the page's code calls a wordless arrow).
 const NEXT = /(next month|next|›|»|→|>|следующ|далее|наступн|nächst|weiter|suivant|siguiente|successiv|próximo|seguinte|sonraki|次の月|次へ|다음|下个月|下一|下月|التالي|tiếp|chevron-?right|arrow-?right)/iu
+// A picker's month arrow by its words: a month word with «next», or an arrow sign (15 languages).
+const NEXT_MONTH = /(next (month|week)|nächste[rn]? (monat|woche)|(mois|semaine) suivante?|(mes|semana) siguiente|(mese|settimana) successiv[oa]|próxim[oa] (mês|semana)|sonraki (ay|hafta)|следующ(ий месяц|ая неделя)|наступн(ий місяць|ий тиждень)|(tháng|tuần) (sau|tiếp)|(الشهر|الأسبوع) التالي|^\s*[›»→>]\s*$)|翌月|次の月|翌週|次の週|다음 달|다음 주|下个月|下一个月|下月|下個月|下一周|下周|下週/iu
 // A control that opens the dates: its words name the dates or the check-in. (Round 150, decision 38 from the replay: whole
 // words — «Datenschutz», «Standortdaten» held «date»; a German compound ending in «datum» and the Turkish and Slavic
 // endings stay; the scripts written without spaces keep the word as it is.)
@@ -98,7 +100,18 @@ const short = (iso: string) => dayWords(iso).replace(/^\w+,\s*/, "").replace(/\s
 /** The day's own control on the page now (a choice, not greyed first), or null. */
 /** Decision 38 (b): a date context on the page — a strip or grid of four or more day controls. */
 function dateContext(map: PageMap): boolean {
-  return map.items.filter((i) => CHOICE_ROLES.has(i.role) && (pureDateLabel(i.label) || bareDayLabel(i.label))).length >= 4
+  const days = map.items.filter((i) => CHOICE_ROLES.has(i.role) && (pureDateLabel(i.label) || bareDayLabel(i.label)))
+  if (days.length < 4) return false
+  // (Round 151's replay, the frames that had crashed it: a bus's seat map — seats «1» … «41» as links — read as a calendar,
+  // and set_dates would have pressed seat 4 for 4 Dec. Bare numbers make a date context only as a month does: none past
+  // 31, a run of at least seven days in a row, and a month named on the page; labels of a date's own words always do.)
+  if (days.filter((i) => pureDateLabel(i.label)).length >= 4) return true
+  const nums = map.items.filter((i) => CHOICE_ROLES.has(i.role) && /^\s*\d{1,3}\s*$/.test(i.label)).map((i) => Number(i.label))
+  if (nums.some((n) => n > 31)) return false
+  const set = new Set(nums)
+  let run = 0
+  for (let d = 1, cur = 0; d <= 31; d++) { cur = set.has(d) ? cur + 1 : 0; run = Math.max(run, cur) }
+  return run >= 7 && monthShown(map) >= 0
 }
 
 function dayControl(map: PageMap, iso: string): MapItem | null {
@@ -275,7 +288,10 @@ async function setOne(io: DatesIO, day: string, end: string | undefined, budget:
     const want = Number(day.slice(5, 7)) - 1
     // (Decision 38 (d): once the picker is opened, only its own arrow — come with it, or in its dialog.)
     const ownNow = (i: MapItem) => !budget.opened || i.where === "dialog" || (!!budget.before && !budget.before.has(i.id))
-    const next = map.items.find((i) => (i.role === "button" || i.role === "link" || i.role === "other") && !greyed(i) && !tried.has(i.id) && i.label.length <= 30 && (NEXT.test(i.label) || (!i.label && NEXT.test(i.hint ?? ""))) && ownNow(i))
+    // (Round 151's replay gate: «다음: 마지막 단계» — a booking flow's «Next: last step» — matched «next» as the month arrow.
+    // A month word or an arrow anywhere; a bare «next» word only inside the picker, at most two words.)
+    const nextOk = (i: MapItem) => NEXT_MONTH.test(i.label) || (!i.label && NEXT.test(i.hint ?? "")) || (NEXT.test(i.label) && i.label.trim().split(/\s+/).length <= 2 && !/[:：]/.test(i.label) && (i.where === "dialog" || !!budget.opened))
+    const next = map.items.find((i) => (i.role === "button" || i.role === "link" || i.role === "other") && !greyed(i) && !tried.has(i.id) && i.label.length <= 30 && nextOk(i) && ownNow(i))
     if (shown >= 0 && next && (shown < want || (shown === 11 && want === 0))) {
       tried.add(next.id)
       budget.presses++

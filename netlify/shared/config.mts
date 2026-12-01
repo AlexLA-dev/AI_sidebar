@@ -391,6 +391,10 @@ export const config = {
     // same outcomes; a measuring request's planThinking «on» or «off» overrides it.)
     planThinkingOff: (env("AGENT_PLAN_THINKING") ?? "off").trim() !== "on",
     strongSteps: int("AGENT_STRONG_STEPS", 8),
+    // (Decision 48, the owner 2026-11-30: «Добавляй сильную модель». One step from the stronger model before a question
+    // goes to the person on a flexible request, and one at step 20 — at most two such steps a task, the driver as now.
+    // On by default; AGENT_HARD_STEP=off restores the behaviour before it. More triggers or a higher cap need his word.)
+    hardStep: (env("AGENT_HARD_STEP") ?? "on").trim() !== "off",
     // (Round 145, the director: medium — M1 15/24 against L1 13/24; a slower effort only when two or more runs better.)
     effort: (env("AGENT_EFFORT") ?? "medium").trim() as "low" | "medium" | "high",
     proDaily: int("AGENT_PRO_DAILY", AGENT_DEFAULTS.proDaily),

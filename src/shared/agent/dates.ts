@@ -173,13 +173,36 @@ export function dayItems(map: PageMap, iso: string): MapItem[] {
   const dotted = new RegExp(`(?<![\\d.,])0?${day}[./](?:${String(mm).padStart(2, "0")}${mm < 10 ? `|${mm}\\.` : ""})(?![\\d:])`)
   const bare = new RegExp(`^\\s*0?${day}\\s*$`)
   const monthOnPage = namesMonth(map.text, month) || namesMonth(map.title, month) || map.items.some((i) => i.label.length <= 60 && namesMonth(i.label, month))
+  // (Decision 45's parse, round 151: «mar» is March in five of the 15 languages and Tuesday in three — the one short form
+  // that is both. Beside a day number, on a page that names the asked month and not March, it is Tuesday.)
+  const tuesday = new Date(`${iso}T12:00:00Z`).getUTCDay() === 2 && monthOnPage && month !== 2
   return map.items.filter((i) => {
     const l = i.label
-    if (l.length > 60 || looksLikeSlot(l)) return false
+    if (l.length > 60) return false
+    if (l.includes(iso)) return true
+    if (looksLikeSlot(l)) return false
     if (dotted.test(l)) return true
     if (num.test(l) && namesMonth(l, month)) return true
+    if (tuesday && num.test(l) && MAR_WEEKDAY.test(l) && monthIn(l.replace(MAR_WEEKDAY, " ")) < 0) return true
     return monthOnPage && bare.test(l)
   })
+}
+
+// The short form that is a weekday and a month both (the audit over the 15 languages' Intl names): «mar» — March (en, es,
+// it, pt, tr) and Tuesday (fr, es, it).
+const MAR_WEEKDAY = /(?<!\p{L})mar\.?(?!\p{L})/iu
+/** A label's day on this page: as dayOf, but «mar» beside a day number on a page that names `near`'s month (not March) is
+ *  Tuesday of that month when that day is one. */
+export function dayOfOnPage(map: PageMap, label: string, near: string): string | null {
+  const d = dayOf(label, near)
+  const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(near)
+  if (!m || !MAR_WEEKDAY.test(label) || monthIn(label.replace(MAR_WEEKDAY, " ")) >= 0) return d
+  const month = Number(m[2]) - 1
+  if (month === 2 || !(namesMonth(map.text, month) || namesMonth(map.title, month) || map.items.some((i) => i.label.length <= 60 && namesMonth(i.label, month)))) return d
+  const n = DAY_NUMBER.exec(label.replace(MAR_WEEKDAY, " "))
+  if (!n) return d
+  const iso = `${m[1]}-${m[2]}-${String(Number(n[1])).padStart(2, "0")}`
+  return new Date(`${iso}T12:00:00Z`).getUTCDay() === 2 ? iso : d
 }
 
 /** The day as words for the model: «Sat, 26 Dec 2026». */
@@ -193,7 +216,12 @@ export function dayWords(iso: string): string {
  *  (YYYY-MM-DD); null when the label has no month (a calendar's bare «28»). */
 export function dayOf(label: string, near: string): string | null {
   const ref = /^(\d{4})-(\d{2})-(\d{2})$/.exec(near)
-  if (!ref || label.length > 60 || looksLikeSlot(label)) return null
+  if (!ref || label.length > 60) return null
+  // (Round 150's real run, a salon site's strip: «mar 08 2026-12-08» — Italian «mar» is Tuesday, and read as March it put the
+  // asked day in March, so the run moved to the 9th. A whole ISO date in the label is the label's day.)
+  const iso = /(?<!\d)(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d)/.exec(label)
+  if (iso) return iso[0]
+  if (looksLikeSlot(label)) return null
   let month = -1
   let day = 0
   const dotted = DOTTED.exec(label)
@@ -222,10 +250,22 @@ const DAY_TOKEN = /^(0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th|er|e|º|ª|-?го|-?е)
  * The days (YYYY-MM-DD) a text names: «2026-12-04», «4 Dec», «December 4», «Fri, Dec 4», «04.12», «12月4日», «12월 4일»
  * (its year the one nearest to `near`). A calendar's bare «4» names no day.
  */
-export function daysInText(text: string, near: string): string[] {
+export function daysInText(text0: string, near: string): string[] {
   const out = new Set<string>()
   const ref = /^(\d{4})-(\d{2})-(\d{2})$/.exec(near)
   if (!ref) return []
+  // (Round 151: Spanish and Portuguese write «9 de diciembre», «9 de dezembro» — the «de» between a day and its month goes.)
+  const text1 = text0.replace(/(?<!\d)(\d{1,2})\s+de\s+(\p{L}+)/giu, (m, d: string, w: string) => (monthIn(w) >= 0 ? `${d} ${w}` : m))
+  // (The director after r151i: a range written with one month is two days — «4–6 Dec», «1 - 3 dic 2026», «4.–6. Dez.»,
+  // «Dec 4–6», «du 4 au 6 décembre», «с 4 по 6 декабря», «dal 4 al 6 dicembre», «12월 4일–6일», «12月4日〜6日»: each end
+  // is written out with the month. And Korean «12월 1, 화» — a month and a day with its weekday, no «일» — is that day.)
+  const JOIN = "(?:[–—~〜-]|to|till|until|au|al|a|bis|по|до|até|ile|e)"
+  const range = (m: string, d1: string, d2: string, w: string, before: boolean) => monthIn(w) >= 0 && Number(d1) < Number(d2) && Number(d2) <= 31 ? (before ? `${w} ${d1} – ${w} ${d2}` : `${d1} ${w} – ${d2} ${w}`) : m
+  const text = text1
+    .replace(new RegExp(`(?<![\\d.,:])(\\d{1,2})\\.?\\s*${JOIN}\\s*(\\d{1,2})\\.?\\s+(\\p{L}+\\.?)`, "giu"), (m, d1: string, d2: string, w: string) => range(m, d1, d2, w, false))
+    .replace(new RegExp(`(\\p{L}+\\.?)\\s+(\\d{1,2})\\s*${JOIN}\\s*(\\d{1,2})(?![\\d:.,])`, "giu"), (m, w: string, d1: string, d2: string) => range(m, d1, d2, w, true))
+    .replace(/(?<!\d)(\d{1,2})\s*([月월])\s*(\d{1,2})\s*([日일])\s*(?:[–—~〜-]|부터|から|到|至|起至)\s*(\d{1,2})\s*[日일]/gu, (m, mo: string, k: string, d1: string, dk: string, d2: string) => (Number(d1) < Number(d2) ? `${mo}${k} ${d1}${dk} – ${mo}${k} ${d2}${dk}` : m))
+    .replace(/(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*,\s*(?=[월화수목금토일])/gu, "$1월 $2일 ")
   for (const m of text.matchAll(/(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/g)) out.add(m[0])
   const at = (month: number, day: number) => {
     if (month < 1 || month > 12 || day < 1 || day > 31) return
@@ -386,6 +426,14 @@ export function heldDates(map: PageMap, near: string): HeldDates {
     const isEnd = RANGE_END.test(words) && !RANGE_START.test(words)
     if (!isStart && !isEnd) continue
     if (i.label.length > 60) continue
+    // (Round 151's gate r151k: an opener labelled with its start word and the whole stay — «Заезд · 4–6 дек.», «Check-in ·
+    // 4–6 Dec» — holds both ends; read only its first day, it said «check-out not set».)
+    const both = isStart && !i.value ? daysInText(bare(i.label), near).sort() : []
+    if (both.length === 2 && both[0] < both[1]) {
+      out.start ??= both[0]
+      out.end ??= both[1]
+      continue
+    }
     const day = (i.value ? dayIn(i.value) : null) ?? dayIn(i.label)
     if (isStart && day && !out.start) out.start = day
     if (isEnd) {
@@ -412,6 +460,33 @@ export function heldDates(map: PageMap, near: string): HeldDates {
         out.end ??= two[1]
         break
       }
+    }
+  }
+  // 2b (the director after r151i, the W rows of round 149: a booking engine's room page held «2 dic 2026 - 4 dic 2026» in
+  // its summary line and checkin=2026-12-02 in its address, and 43 (c) never saw the later start): the page's own summary
+  // line naming one range — two days, the first before the second, within a month — and its address's named start and end.
+  if (!out.start || !out.end) {
+    for (const line of text.split("\n")) {
+      if (line.length > 240 || !/[\d日일.]\s*[—–~〜-]\s*\p{L}*\s*\d|\d\s+(?:to|au|al|bis|по|até|ile)\s+\d/u.test(line)) continue
+      const two = daysInText(line, near).sort()
+      if (two.length === 2 && two[0] < two[1] && Date.parse(two[1]) - Date.parse(two[0]) <= 31 * 86_400_000) {
+        out.start ??= two[0]
+        out.end ??= two[1]
+        break
+      }
+    }
+  }
+  if (!out.start || !out.end) {
+    try {
+      const iso = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : /^20\d{6}$/.test(v) ? `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6)}` : null)
+      for (const [k, v] of new URL(map.url).searchParams) {
+        const d = iso(v)
+        if (!d) continue
+        if (/^(check-?in|checkin_?date|arrival|arrive|date_?from|from_?date|start_?date|in)$/i.test(k)) out.start ??= d
+        else if (/^(check-?out|checkout_?date|departure|depart|date_?to|to_?date|end_?date|out)$/i.test(k)) out.end ??= d
+      }
+    } catch {
+      // (An address that doesn't parse holds nothing.)
     }
   }
   // 3. The days a calendar marks chosen.
