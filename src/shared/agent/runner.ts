@@ -8,7 +8,7 @@
 //   device's own check says (classify.ts runs again on the device's map).
 
 import { APPLE_TOOLS } from "./call.ts"
-import { dayItems, dayOf, dayOfOnPage, dayWords, daysInText, heldDates, heldWords, isDateLabel, showsDay, weekdayOnly } from "./dates.ts"
+import { dayItems, dayOf, dayOfOnPage, dayText, dayWords, daysInText, heldDates, heldWords, isDateLabel, showsDay, weekdayOnly } from "./dates.ts"
 import { wordTest } from "./match.ts"
 import { pricedIn, basesIn, basisWords, type Basis } from "./basis.ts"
 import { ADDRESS_STOP_WORDS, BOOKING_WORDS, CANCEL_TERMS_WORDS, NEXT_FREE_WORDS, UNAVAILABLE_WORDS } from "./words.ts"
@@ -2629,7 +2629,11 @@ export function startToday(b: PlanBooking, today: string, words: string, lang: s
   if (dayNamedIn(words, b.date, today, lang)) return
   // (The director after r155a-x3: «the first free dates from 1 December» with the plan's own 2 Dec — the request names its
   // first day, and the window starts there, not today: the earliest day it names from today on, before the plan's.)
-  const named = daysInText(words, b.date).filter((d) => d >= today && d < b.date).sort()
+  // (The director after r155e-dates, ar dates-range: the window starts today only when the request names no day at all — a
+  // request that names days, none of them before the plan's, keeps the plan's.)
+  const days = daysInText(words, b.date).filter((d) => d >= today)
+  if (days.length && !days.some((d) => d < b.date)) return
+  const named = days.filter((d) => d < b.date).sort()
   const start = named[0] ?? today
   const nights = b.dateEnd ? Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000) : 0
   b.date = start
@@ -2638,8 +2642,10 @@ export function startToday(b: PlanBooking, today: string, words: string, lang: s
 
 export function firstFree(b: PlanBooking, request: string): void {
   if (!b.date || (b.window && b.window !== "none") || b.dayLast) return
-  const from = FROM_DAY.test(request) && daysInText(request, b.date).length === 1
-  if (!FIRST_FREE.test(request) && !from) return
+  // (The director after r155e-dates: the request's day words read as the date readers read them — Arabic «من ٤ إلى ٦».)
+  const words = dayText(request)
+  const from = FROM_DAY.test(words) && daysInText(words, b.date).length === 1
+  if (!FIRST_FREE.test(words) && !from) return
   b.window = "first_free"
   // (A stay's days in a window are its start and its nights: the plan's fixed end goes.)
   if (DAY_KINDS.has(b.kind)) delete b.dateEnd
