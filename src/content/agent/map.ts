@@ -721,10 +721,39 @@ function inDialog(el: Element): boolean {
 }
 
 /** The fixed or sticky box an element is in, when it's not the page's own header (a banner, a bar at the bottom). */
+/** `closest` across shadow roots: the element's own tree first, then each shadow host's. */
+function closestComposed(el: Element, sel: string): Element | null {
+  for (let e: Element | null = el, n = 0; e && n < 40; n++) {
+    const c = e.closest(sel)
+    if (c) return c
+    e = (e.getRootNode() as ShadowRoot).host ?? null
+  }
+  return null
+}
+
+/** An overlay's words, its shadow roots' text included (a consent manager draws its panel in one) and its own name —
+ *  the text of styles and scripts left out. */
+function deepText(o: Element, max = 4000): string {
+  let t = `${o.getAttribute("aria-label") ?? ""} ${o.getAttribute("title") ?? ""} ${o.textContent ?? ""}`
+  const walk = (root: Element | ShadowRoot, depth: number) => {
+    if (depth > 6) return
+    for (const e of Array.from(root.querySelectorAll("*"))) {
+      const sr = (e as HTMLElement).shadowRoot
+      if (!sr || t.length >= max) continue
+      let st = sr.textContent ?? ""
+      for (const x of Array.from(sr.querySelectorAll("style, script"))) st = st.replace(x.textContent ?? "", " ")
+      t += ` ${st}`
+      walk(sr, depth + 1)
+    }
+  }
+  walk(o, 0)
+  return t.replace(/\s+/g, " ").slice(0, max)
+}
+
 function fixedBanner(el: Element): Element | null {
   const view = el.ownerDocument.defaultView
   if (!view) return null
-  for (let e: Element | null = el; e && e !== el.ownerDocument.body; e = e.parentElement) {
+  for (let e: Element | null = el; e && e !== el.ownerDocument.body; e = e.parentElement ?? ((e.getRootNode() as ShadowRoot).host ?? null)) {
     const position = styleOf(e)?.position
     if (position === "fixed" || position === "sticky") {
       const r = e.getBoundingClientRect()
@@ -942,7 +971,10 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
     } else if (value) item.value = value
     const state = stateOf(el, role)
     if (state.length) item.state = [...(item.state ?? []), ...state]
-    const banner = inDialog(el) ? el.closest(OVERLAY) ?? el : far ? null : fixedBanner(el)
+    // (Round 152's real run, a hostel site's consent manager: its «Enviar preferencias» sits in an open shadow root inside
+    // the light-DOM dialog — closest() stops at the shadow boundary, so the button was its own «layer», with no cookie
+    // words, and was carded as the booking's press. The overlay is found across shadow hosts.)
+    const banner = inDialog(el) ? closestComposed(el, OVERLAY) ?? el : far ? null : fixedBanner(el)
     if (banner) {
       item.where = "dialog"
       overlays.add(banner)
@@ -1110,7 +1142,7 @@ function buildMapNow(doc: Document, opts: MapOptions): PageMap {
   const inPart = new Set(chosen)
   for (const it of items) if (chosen.length < OUTLINE_ITEMS_MAX && !inPart.has(it) && outline.ids.has(it.id)) chosen.push(it)
   const slice = chosen.map(({ order: _order, side: _side, ...rest }) => rest)
-  const consent = overlayList.some((o) => /cookie|куки|çerez|クッキー|쿠키|consent|gdpr|privacy|datenschutz|confidentialit|privacidad|privacidade|riservatezza|конфиденциальн|ملفات تعريف الارتباط|隐私|隱私|プライバシー|개인정보|quyền riêng tư/i.test(o.textContent ?? ""))
+  const consent = overlayList.some((o) => /cookie|куки|çerez|クッキー|쿠키|consent|gdpr|privacy|datenschutz|confidentialit|privacidad|privacidade|riservatezza|конфиденциальн|ملفات تعريف الارتباط|隐私|隱私|プライバシー|개인정보|quyền riêng tư/i.test(deepText(o)))
 
   return {
     url: doc.location?.href ?? "",
@@ -1159,7 +1191,7 @@ export function frameConsent(d: Document, inside: MapItem[]): boolean {
 
 /** Decision 44: a cookie or consent layer, by its words, holding nothing of the task. */
 function consentLayer(o: Element, inside: MapItem[]): boolean {
-  const t = (o.textContent ?? "").slice(0, 4000)
+  const t = deepText(o)
   if (!(COOKIE_WORDS.test(t) || (CONSENT_WORDS.test(t) && VENDOR_WORDS.test(t)))) return false
   return !inside.some((i) => i.lock !== undefined || isDateLabel(i.label) || looksLikeSlot(i.label))
 }
