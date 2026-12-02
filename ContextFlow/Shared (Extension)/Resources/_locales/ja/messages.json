@@ -3575,6 +3575,33 @@
  "agentPlanNow": {
   "message": "今すぐ"
  },
+ "agentRunWhen": {
+  "message": "エージェントの開始"
+ },
+ "agentRunLater": {
+  "message": "あとで（リマインダーでお知らせ）"
+ },
+ "agentStartNow": {
+  "message": "今すぐ開始"
+ },
+ "agentStepsCount_one": {
+  "message": "{0}ステップ"
+ },
+ "agentStepsCount_two": {
+  "message": "{0}ステップ"
+ },
+ "agentStepsCount_few": {
+  "message": "{0}ステップ"
+ },
+ "agentStepsCount_many": {
+  "message": "{0}ステップ"
+ },
+ "agentStepsCount_other": {
+  "message": "{0}ステップ"
+ },
+ "agentSelectionContext": {
+  "message": "ページで選択したテキスト：「{0}」"
+ },
  "agentPermPersonal": {
   "message": "依頼文にある情報を入力：{0}"
  },

@@ -3575,6 +3575,33 @@
  "agentPlanNow": {
   "message": "Ahora"
  },
+ "agentRunWhen": {
+  "message": "Iniciar el agente"
+ },
+ "agentRunLater": {
+  "message": "Más tarde, con un recordatorio"
+ },
+ "agentStartNow": {
+  "message": "Iniciar ahora"
+ },
+ "agentStepsCount_one": {
+  "message": "{0} paso"
+ },
+ "agentStepsCount_two": {
+  "message": "{0} pasos"
+ },
+ "agentStepsCount_few": {
+  "message": "{0} pasos"
+ },
+ "agentStepsCount_many": {
+  "message": "{0} de pasos"
+ },
+ "agentStepsCount_other": {
+  "message": "{0} pasos"
+ },
+ "agentSelectionContext": {
+  "message": "Seleccionado en la página: «{0}»"
+ },
  "agentPermPersonal": {
   "message": "Escribir sus datos de la petición: {0}"
  },

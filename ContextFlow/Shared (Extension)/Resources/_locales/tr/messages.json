@@ -3575,6 +3575,33 @@
  "agentPlanNow": {
   "message": "Şimdi"
  },
+ "agentRunWhen": {
+  "message": "Ajanı başlat"
+ },
+ "agentRunLater": {
+  "message": "Sonra, hatırlatmayla"
+ },
+ "agentStartNow": {
+  "message": "Şimdi başlat"
+ },
+ "agentStepsCount_one": {
+  "message": "{0} adım"
+ },
+ "agentStepsCount_two": {
+  "message": "{0} adım"
+ },
+ "agentStepsCount_few": {
+  "message": "{0} adım"
+ },
+ "agentStepsCount_many": {
+  "message": "{0} adım"
+ },
+ "agentStepsCount_other": {
+  "message": "{0} adım"
+ },
+ "agentSelectionContext": {
+  "message": "Sayfada seçilen: “{0}”"
+ },
  "agentPermPersonal": {
   "message": "İstekteki bilgilerinizi yazmak: {0}"
  },

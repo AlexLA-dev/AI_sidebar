@@ -3575,6 +3575,33 @@
  "agentPlanNow": {
   "message": "現在"
  },
+ "agentRunWhen": {
+  "message": "啟動智慧代理"
+ },
+ "agentRunLater": {
+  "message": "稍後（會提醒你）"
+ },
+ "agentStartNow": {
+  "message": "立即開始"
+ },
+ "agentStepsCount_one": {
+  "message": "{0} 個步驟"
+ },
+ "agentStepsCount_two": {
+  "message": "{0} 個步驟"
+ },
+ "agentStepsCount_few": {
+  "message": "{0} 個步驟"
+ },
+ "agentStepsCount_many": {
+  "message": "{0} 個步驟"
+ },
+ "agentStepsCount_other": {
+  "message": "{0} 個步驟"
+ },
+ "agentSelectionContext": {
+  "message": "頁面上選取的內容：「{0}」"
+ },
  "agentPermPersonal": {
   "message": "填入你在請求中提供的資料：{0}"
  },

@@ -3575,6 +3575,33 @@
  "agentPlanNow": {
   "message": "Сейчас"
  },
+ "agentRunWhen": {
+  "message": "Запустить агента"
+ },
+ "agentRunLater": {
+  "message": "Позже, с напоминанием"
+ },
+ "agentStartNow": {
+  "message": "Запустить сейчас"
+ },
+ "agentStepsCount_one": {
+  "message": "{0} шаг"
+ },
+ "agentStepsCount_two": {
+  "message": "{0} шага"
+ },
+ "agentStepsCount_few": {
+  "message": "{0} шага"
+ },
+ "agentStepsCount_many": {
+  "message": "{0} шагов"
+ },
+ "agentStepsCount_other": {
+  "message": "{0} шага"
+ },
+ "agentSelectionContext": {
+  "message": "Выделено на странице: «{0}»"
+ },
  "agentPermPersonal": {
   "message": "Вписать ваши данные из просьбы: {0}"
  },

@@ -3575,6 +3575,33 @@
  "agentPlanNow": {
   "message": "现在"
  },
+ "agentRunWhen": {
+  "message": "启动智能体"
+ },
+ "agentRunLater": {
+  "message": "稍后（会提醒你）"
+ },
+ "agentStartNow": {
+  "message": "立即开始"
+ },
+ "agentStepsCount_one": {
+  "message": "{0} 个步骤"
+ },
+ "agentStepsCount_two": {
+  "message": "{0} 个步骤"
+ },
+ "agentStepsCount_few": {
+  "message": "{0} 个步骤"
+ },
+ "agentStepsCount_many": {
+  "message": "{0} 个步骤"
+ },
+ "agentStepsCount_other": {
+  "message": "{0} 个步骤"
+ },
+ "agentSelectionContext": {
+  "message": "页面上选中的内容：“{0}”"
+ },
  "agentPermPersonal": {
   "message": "填入你在请求里给出的信息：{0}"
  },
