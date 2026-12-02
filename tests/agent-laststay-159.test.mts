@@ -95,3 +95,12 @@ test("the corpus's right row r149-s-w1 agoda: an answer naming the check-out alo
     assert.deepEqual(wrongWant(t), { in: "2026-12-05", out: "2026-12-07", whose: "the person gave" }, `${lang} both ends named`)
   }
 })
+
+test("neighbour: a check-out answer with no stay answered before it stays the person's day, never a check-in (four scripts)", () => {
+  for (const [lang, a, held] of [["ko", "12월 4일 체크아웃 다시 시도", "UH 플랫 더 서초 2026년 12월 2일〜2026년 12월 4일"], ["en", "Try the 4 December check-out again", "Double room, 2 Dec 2026 – 4 Dec 2026"], ["ru", "Попробуй ещё раз выезд 4 декабря", "Номер, 2 дек. 2026 – 4 дек. 2026"], ["ja", "12月4日のチェックアウトをもう一度", "ダブル 2026年12月2日〜2026年12月4日"]]) {
+    const s = { request: "", replies: [a], plan: { approved: true, booking: { kind: "stay", date: "2026-11-30", window: "next_days" } } } as any
+    assert.equal(personStay(s), null, `${lang} no stay answered`)
+    assert.equal(wrongWant(s), null, `${lang} 4 Dec isn't a check-in`)
+    assert.deepEqual(bookingDays(s, page([{ label: "x" }], held)), { date: "2026-12-04" }, `${lang} the page shows the person's day`)
+  }
+})

@@ -1611,7 +1611,9 @@ export function bookingDays(state: AgentState, map: PageMap): { date: string; da
     return ps?.out && showsDay(map, ps.in) && showsDay(map, ps.out) ? { date: ps.in, dateEnd: ps.out } : null
   }
   if (pageShowsDay(state, map, b.date)) return { date: b.date }
-  if (ps && showsDay(map, ps.in)) return { date: ps.in }
+  // (The days of that one stay the page shows — its check-in, or its end where the page writes the start its own way.)
+  const shown = personDays(state).filter((d) => showsDay(map, d)).sort()
+  if (shown.length) return { date: shown[0] }
   // (Round 146's gate, the director: this check reads the day the page shows chosen, never the day the device last set —
   // the device's own day counts only while the page shows it, or by its own day press on a page with no chosen-day
   // control, as amended.)
@@ -1660,9 +1662,14 @@ export function personStay(state: AgentState): { in: string; out?: string; days:
 // (Decision 59: the stay's ends written in CJK, joined to a particle — «12月4日のチェックアウト» — with no word boundary.)
 const CJK_START = /チェックイン|到着|체크인|입실|入住|到达|抵達/u
 const CJK_END = /チェックアウト|出発|체크아웃|퇴실|退房|离店|離店/u
-/** Decision 59: the days the person's last answer gives (empty when none does). */
+/** Decision 59: the days the person's last answer gives (empty when none does). With no stay answered, a day the person
+ *  named as the check-out alone is still theirs (not a check-in): the corpus's r149-s-w1 agoda, «12월 4일 체크아웃 다시 시도». */
 function personDays(state: AgentState): string[] {
-  return personStay(state)?.days ?? []
+  const ps = personStay(state)
+  if (ps) return ps.days
+  const b = state.plan?.booking
+  if (!b?.date) return []
+  return [...new Set((state.replies ?? []).flatMap((r) => daysInText(r, b.date!).filter((d) => Math.abs(Date.parse(d) - Date.parse(b.date!)) <= 62 * 86_400_000)))].sort()
 }
 
 /** Decision 51: the stay the booking goes for now, and whose it is — the person's answer, the stay set_dates last set, or
