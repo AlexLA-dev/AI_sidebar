@@ -1262,14 +1262,30 @@ async function agentScene(s) {
   if (s.d.touch) await s.page.locator(".cf-send").click(); else await s.page.keyboard.press("Enter")
   await s.page.locator(".cf-agent-plan").waitFor({ timeout: 30000 })
   await s.page.waitForTimeout(500)
-  // The seating question: the terrace.
+  // The seating question: the terrace. «Press “Confirm booking”» stays the person's: its box unticked (the director, as
+  // a new user has it), so the agent asks «Do it?» before booking and the person says Yes.
   await press(s, s.page.locator(".cf-agent-plan .cf-agent-options .cf-chip").nth(1))
   await s.page.waitForTimeout(400)
+  for (const box of await s.page.locator(".cf-agent-plan .cf-agent-fill input[type=checkbox]").all()) {
+    if (await box.isChecked().catch(() => false)) { await press(s, box); await s.page.waitForTimeout(300) }
+  }
   await s.page.evaluate(shadow(`(r) => { const c = r.querySelector(".cf-agent-plan"); c && c.scrollIntoView({ block: "end" }) }`))
   await s.page.waitForTimeout(300)
   await shot(s, `${s.k}-agentplan`); await rect(s, `${s.k}-agentplan`, [".cf-agent-plan", ".cf-panel"])
   await press(s, s.page.locator(".cf-agent-plan .cf-primary"))
-  await s.page.locator("body.booked").waitFor({ timeout: 60000 })
+  // «Do it?» before «Confirm booking»: Yes in the bubble (a sheet closes while the agent works), in the panel, or in the
+  // strip under the page (a side panel).
+  const until = Date.now() + 90000
+  while (!(await s.page.locator("body.booked").count()) && Date.now() < until) {
+    const yes = [
+      s.page.locator(".cf-agent-bubble .cf-agent-bubble-actions .cf-primary", { hasText: msg("agentYes") }).first(),
+      s.page.locator(".cf-panel .cf-primary", { hasText: msg("agentYes") }).first(),
+      s.page.locator(".cf-agent-float.ask .cf-primary").first()
+    ]
+    for (const b of yes) if (await b.isVisible().catch(() => false)) { await press(s, b); await s.page.waitForTimeout(700); break }
+    await s.page.waitForTimeout(400)
+  }
+  await s.page.locator("body.booked").waitFor({ timeout: 5000 })
   await s.page.waitForFunction(shadow(`(r) => r && r.textContent.includes(${JSON.stringify(AGENT_T.summary.slice(0, 24))})`), null, { timeout: 30000 })
   await s.page.waitForTimeout(1200)
 }
