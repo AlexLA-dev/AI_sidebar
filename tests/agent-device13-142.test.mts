@@ -142,7 +142,7 @@ const RU_FORM = page([
 test("13c, made hard by 58 (d): «Забронировать» with the e-mail the request gave still empty is sent back every time — no card", async () => {
   const press = { tool: "click", id: "4" }
   const { st } = await run([RU_FORM], [press, press], "Забронируй столик на 4 на 5 декабря 19:30. Имя Анна Петрова, телефон +7 495 123-45-67, почта anna@example.com.", { cls: "confirm", reason: "submit" })
-  const refused = st.log.filter((l) => /^refused: «Электронная почта» is still empty and the person gave their email/.test(l.result ?? ""))
+  const refused = st.log.filter((l) => /^refused: «Электронная почта» is still empty and the booking needs the person's email/.test(l.result ?? ""))
   assert.equal(refused.length, 2)
   assert.equal(st.ruleCounts?.contact_empty, 2)
   assert.notEqual(st.status, "confirm", "no booking card with the e-mail empty")

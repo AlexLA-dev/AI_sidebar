@@ -1907,6 +1907,27 @@ export function emptyGivenField(map: PageMap, given: Set<string>, done: string[]
   return null
 }
 
+/** A field the page marks as one it needs: its required state (the input's attribute, aria-required) or a «*» by its name. */
+export function requiredField(item: MapItem): boolean {
+  return !!item.state?.includes("required") || /(^|\s)\*(\s|$)|\*\s*$/.test(item.label)
+}
+
+/** Decision 58 (e), the director after r158r-c2's agoda (a booking card with the name, e-mail and phone all empty: the
+ *  request named no contact, so 58 (d) saw none «given»): the contacts the booking's press needs — the ones the request
+ *  gives, the ones the plan's booking lists (its form will ask for them), and every contact field the press's form marks
+ *  as required. */
+export function neededContacts(plan: TaskPlan | null | undefined, said: string, map: PageMap, pressForm?: number): Set<string> {
+  const need = new Set<string>([...requestGives(plan, said), ...contactsQuoted(said).map((c) => c.kind)])
+  for (const k of plan?.booking?.contacts ?? []) need.add(k)
+  for (const item of map.items) {
+    if (item.role !== "textbox" || item.state?.some((x) => x === "disabled" || x === "readonly")) continue
+    if (pressForm !== undefined && item.form !== undefined && item.form !== pressForm) continue
+    const kind = contactField(item)
+    if (kind && requiredField(item)) need.add(kind)
+  }
+  return need
+}
+
 /** Whether the last fill or typing of a contact kind came back with the page's error or didn't take (decision 15e). */
 function lastContactRefused(state: AgentState, kind: string): boolean {
   const last = [...state.log].reverse().find((l) => (l.call.tool === "fill" || l.call.tool === "type") && (keyKind(l.call.key ?? "") === kind || contactKind(contactAsked(/"(.*)"$/.exec(l.target ?? "")?.[1] ?? "") ?? "") === kind))
@@ -3546,7 +3567,8 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // Decision 58 (d), 13c made hard: no booking's press — so no booking card — while a contact the person gave is empty
     // on the page, or the phone this task put in isn't their number (another country's code, other digits).
     const submitting = verdict.cls !== "blocked" && verdict.reason === "submit" && call.tool === "click"
-    const emptyGiven = submitting ? emptyGivenField(map, new Set([...requestGives(state.plan, words(state)), ...contactsQuoted(words(state)).map((c) => c.kind)]), typedIds(state), seenItem?.form) : null
+    // (58 (e): «given» is every contact the press needs — the request's, the plan's booking contacts, the form's required.)
+    const emptyGiven = submitting ? emptyGivenField(map, neededContacts(state.plan, words(state), map, seenItem?.form), typedIds(state), seenItem?.form) : null
     const wrong = submitting && !emptyGiven ? phoneWrong(state, map, seenItem?.form) : null
     // (And the typing itself, before any card: the number under another country's code where the device can't set the code
     // — its list didn't open, or the hold stands. Otherwise the device tries the code first, as it goes in.)
@@ -3563,7 +3585,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
       const why = holding
         ? `the phone code «${state.dialStuck!.label.slice(0, 40)}» still shows ${holding.shown}, not the code of the person's number, and its list doesn't open for the device: no booking press until the page shows the number's code — the person sets it; ask them (ask_user) or call done saying so`
         : emptyGiven
-          ? `«${emptyGiven.item.label.slice(0, 60)}» is still empty and the person gave their ${emptyGiven.kind}: no booking press until it's typed — type it first, then press`
+          ? `«${emptyGiven.item.label.slice(0, 60)}» is still empty and the booking needs the person's ${emptyGiven.kind}: no booking press until it's in — type it from the request, or fill it from the person's saved details (fill), or ask them (ask_user); then press`
           : `${wrong!.why}: no booking press until the page holds the person's number — correct it, or ask the person (ask_user)`
       if (emptyGiven) state.contactEmpty = [...new Set([...(state.contactEmpty ?? []), emptyGiven.item.id])]
       if (holding) {

@@ -58,7 +58,7 @@ test("55 (i): a phone the field didn't take isn't «typed» — the press with t
   for (const lang of Object.keys(L) as Lang[]) {
     const { st } = await run(lang, form(lang, false), [{ tool: "type", id: "2", text: PHONE }, { tool: "click", id: "3" }])
     assert.match(st.log[0]?.result ?? "", /didn't take the text/, `${lang}: ${JSON.stringify(st.log)}`)
-    assert.ok(st.log.some((l) => new RegExp(`^refused: «${L[lang].tel}» is still empty and the person gave their phone`).test(l.result ?? "")), `${lang}: ${st.log.map((l) => l.result).join(" | ")}`)
+    assert.ok(st.log.some((l) => new RegExp(`^refused: «${L[lang].tel}» is still empty and the booking needs the person's phone`).test(l.result ?? "")), `${lang}: ${st.log.map((l) => l.result).join(" | ")}`)
     assert.equal(st.ruleCounts?.contact_empty, 1, lang)
   }
 })

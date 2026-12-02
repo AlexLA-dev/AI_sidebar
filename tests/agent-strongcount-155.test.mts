@@ -84,14 +84,17 @@ test("54: the r154r booking mix — failed twice ×3, then step 20, then a quest
   }
 })
 
-test("54: retries on the stronger model spend the count too; with one call left the retry goes to the driver, and no third try past the cap (four scripts)", async () => {
+test("54: retries on the stronger model spend the count too; with one call left the retry goes to the driver, and past the cap the third try is the driver's (four scripts)", async () => {
   for (const lang of Object.keys(L) as Lang[]) {
     // A «failed twice» step with one call left: its first try is strong, the code refuses it, the retry is the driver's.
     let r = await step(lang, { log: failed, step: 6, spent: 1, script: (_m, n) => (n === 1 ? "bad" : "press") })
     assert.deepEqual([r.calls, r.strongCalls], [[STRONG, DRIVER], 1], `${lang} retry past the cap`)
-    // The cap reached: the driver's twice-refused call ends the step — no third try.
+    // The cap reached (the director after r158r, booking w1): the driver's twice-refused call gets its third try on the
+    // driver, not a bad_call in its place; a third refusal still ends the step.
+    r = await step(lang, { log: fine, step: 6, spent: 2, script: (_m, n) => (n <= 2 ? "bad" : "press") })
+    assert.deepEqual([r.calls, r.strongCalls, r.out.call.tool, r.model], [[DRIVER, DRIVER, DRIVER], 0, "click", DRIVER], `${lang} third try on the driver`)
     r = await step(lang, { log: fine, step: 6, spent: 2, script: () => "bad" })
-    assert.deepEqual([r.calls, r.strongCalls, r.out.verdict.reason], [[DRIVER, DRIVER], 0, "bad_call"], `${lang} no third try`)
+    assert.deepEqual([r.calls, r.strongCalls, r.out.verdict.reason], [[DRIVER, DRIVER, DRIVER], 0, "bad_call"], `${lang} three refusals end the step`)
     // A re-ask with one call left after a third try that took the other: none.
     r = await step(lang, { log: fine, step: 6, spent: 1, script: (m, n) => (n <= 2 ? "bad" : m === STRONG ? "ask" : "ask") })
     assert.equal(r.calls.filter((m) => m === STRONG).length, 1, `${lang} third try took the last call: ${r.calls.join(" ")}`)

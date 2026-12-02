@@ -375,7 +375,7 @@ export interface StepOptions {
   // The model for a third try when the driver's answer was refused twice.
   fallback?: string
   // Decision 54: the stronger model's calls this step may still make (one count a task, decision 48's cap); a try that
-  // would go to it when none is left goes to the driver (`driver`) instead, and the third try doesn't happen. Unset: no limit.
+  // would go to it when none is left goes to the driver (`driver`) instead, the third try included. Unset: no limit.
   strongLeft?: number
   strongModel?: string
   driver?: string
@@ -410,8 +410,9 @@ export async function nextStep(input: StepInput, opts: StepOptions): Promise<Ste
     const checked = input.noDates && (answer.data as { tool?: string } | null)?.tool === "set_dates" ? { ok: false as const, error: "set_dates isn't offered on this page: it found no date control here; set the day with the page's own controls" } : checkCall(answer.data, input.map, input.keys ?? [])
     if (!checked.ok) {
       // Refused twice: once more with the stronger model (a task ended on a bad call before: a saved detail Haiku
-      // named that isn't there), then the task stops.
-      const more = retries === 0 || (retries === 1 && !!opts.fallback && opts.fallback !== model && !(opts.fallback === strongModel && strongLeft <= 0))
+      // named that isn't there), then the task stops. (The director after r158r's booking w1: with the task's strong count
+      // spent, the third try still happens — on the driver, as the loop's top sends it — never a bad_call in its place.)
+      const more = retries === 0 || (retries === 1 && !!opts.fallback && opts.fallback !== model)
       if (!more) return { call: { tool: "ask_user", question: "", why: checked.error }, verdict: { cls: "blocked", reason: "bad_call" }, target: null, usage, retries, models }
       retries++
       refused = checked.error
