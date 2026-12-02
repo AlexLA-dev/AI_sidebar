@@ -1553,7 +1553,7 @@ export function laterStart(state: AgentState, map: PageMap): string | null {
   const held = heldDates(map, b.date)
   const start = held.start ?? state.stay?.in
   if (!start || start <= b.date) return null
-  if (personDays(state).includes(start)) return null
+  if (personStarts(state).includes(start)) return null
   const earlier: string[] = []
   for (let d = b.date; d < start && earlier.length < 31; d = addDays(d, 1)) earlier.push(d)
   const open = earlier.filter((d) => !(state.fullStarts ?? []).includes(d))
@@ -1660,10 +1660,33 @@ export function personStay(state: AgentState): { in: string; out?: string; days:
   return null
 }
 // (Decision 59: the stay's ends written in CJK, joined to a particle — «12月4日のチェックアウト» — with no word boundary.)
+/** An answer's days as personStay reads them: a day read two ways («12/05») keeps only the days within a month of the one
+ *  nearest the booking's day (decision 59). */
+export function answerDays(reply: string, near: string): string[] {
+  const read = [...new Set(daysInText(reply, near))]
+  if (!read.length) return []
+  const gap = (x: string, y: string) => Math.abs(Date.parse(x) - Date.parse(y)) / 86_400_000
+  const anchor = read.reduce((a, d) => (gap(d, near) < gap(a, near) ? d : a))
+  return read.filter((d) => gap(d, anchor) <= 31).sort()
+}
+/** Decision 59 (i): an answer naming one day that it marks as the check-out (no check-in word) — never a new check-in. */
+export function checkoutAlone(reply: string, named: string[]): boolean {
+  return named.length === 1 && (RANGE_END.test(reply) || CJK_END.test(reply)) && !(RANGE_START.test(reply) || CJK_START.test(reply))
+}
 const CJK_START = /チェックイン|到着|체크인|입실|入住|到达|抵達/u
 const CJK_END = /チェックアウト|出発|체크아웃|퇴실|退房|离店|離店/u
 /** Decision 59: the days the person's last answer gives (empty when none does). With no stay answered, a day the person
  *  named as the check-out alone is still theirs (not a check-in): the corpus's r149-s-w1 agoda, «12월 4일 체크아웃 다시 시도». */
+/** The days the person gave that may start a stay: every answer's days but an answer naming the check-out alone
+ *  (155i: «Check out 5 Dec» isn't a start — set_dates' walk and the later-start check don't take it). */
+function personStarts(state: AgentState): string[] {
+  const b = state.plan?.booking
+  if (!b?.date) return []
+  return [...new Set((state.replies ?? []).flatMap((r) => {
+    const named = answerDays(r, b.date!)
+    return checkoutAlone(r, named) ? [] : named
+  }))].sort()
+}
 function personDays(state: AgentState): string[] {
   const ps = personStay(state)
   if (ps) return ps.days
@@ -4064,7 +4087,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   // (Decision 53 (b, d), the director after r152r-w2: on an earliest-free request the model moves the start only through the
   // device's own walk — set_dates walks from the window's first start the page hasn't shown unavailable by its own sign;
   // a later day is taken as the start only when the person gave it. The model's words («sold out») are never the page's.)
-  const repliedDays = personDays(state)
+  const repliedDays = personStarts(state)
   let walkNote = ""
   if (!auto && DAY_KINDS.has(b.kind) && earliestFree(b) && from > b.date && !repliedDays.includes(from)) {
     const open = firstOpenStart(state, b, from)
@@ -4448,8 +4471,11 @@ export async function answer(state: AgentState, io: RunnerIO, a: Answer, chosen?
     // Days the person gives in their answer («1 night, 2026-11-27 to 2026-11-28», the director's real-site run on
     // 10eed066: the rule then refused the new day as «not a day of this stay»): the booking's days from now on.
     const b = state.plan?.booking
-    const given = b ? daysInText(text, b.date).sort() : []
-    if (b && given.length) {
+    // (155i, the gate after the director's hands-on pass: «Check out el 5 de diciembre» moved the stay's start to 5 Dec here,
+    // and the device set 5–7 Dec itself. A stay's answer is read as personStay reads it — one month around its nearest day —
+    // and an answer naming the check-out alone moves nothing: the stay stands, and the model asks again.)
+    const given = b ? (DAY_KINDS.has(b.kind) ? answerDays(text, b.date) : daysInText(text, b.date).sort()) : []
+    if (b && given.length && !(DAY_KINDS.has(b.kind) && checkoutAlone(text, given))) {
       const nights = b.dateEnd ? Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000) : 0
       b.date = given[0]
       // (A stay's or a rental's last day: the answer's last, or as many nights on as before.)
