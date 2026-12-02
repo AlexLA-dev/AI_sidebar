@@ -12,14 +12,14 @@
 // counted ("use" f "tour", src/shared/usage.ts) for the guided funnel (cf_feature_funnels "guided").
 
 import type { VNode } from "preact"
-import { useEffect, useLayoutEffect, useRef } from "preact/hooks"
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks"
 
 import { t, type MessageKey } from "../shared/i18n"
 import * as Icon from "./icons"
 import { SpeakerIcon } from "./listen/useListen"
 import { SimilarIcon } from "./similar/Similar"
 import { Blockers, cardPlace, chatsStep, holeAround, MENU_STEP, Shade, swipeStep, useBlurPanel, useParts } from "./Tour"
-import { TourClip } from "./TourClip"
+import { ClipBig, TourClip } from "./TourClip"
 import { More } from "./ux/MessageUx"
 
 /** The steps, in order. "pick" and "ask" are on the page (the panel closed), the rest in the panel. */
@@ -117,18 +117,24 @@ function card(step: GuideStep, touch: boolean, sync: boolean): Card | null {
 }
 
 /** The step's card in the panel (none on the page's steps or while an answer comes in). */
-export function GuideCard({ panel, step, touch, sync, onNext, onSkip, onTap }: {
+export function GuideCard({ panel, step, touch, sync, count, onNext, onSkip, onLater, onTap }: {
   panel: HTMLElement
   step: GuideStep
   touch: boolean
   sync: boolean
+  // A plan's tour (2.8 (116), the owner: it's long, say how long): this step's place in it, "3 of 9".
+  count?: [number, number]
   onNext: () => void
   onSkip: () => void
+  // A plan's tour: put away here, to go on with later from the "…" menu (the owner: skip now, come back later).
+  onLater?: () => void
   // A tap on what the step lights up (App takes the guide where that tap leads).
   onTap: (step: GuideStep) => void
 }): VNode | null {
   const spec = card(step, touch, sync)
   const parts = useParts(panel, spec?.targets ?? [], step)
+  // The card's clip, large over the panel (2.8 (116)).
+  const [big, setBig] = useState(false)
   useBlurPanel(panel)
   useEffect(() => {
     const selectors = (spec?.targets ?? []).flat()
@@ -152,6 +158,20 @@ export function GuideCard({ panel, step, touch, sync, onNext, onSkip, onTap }: {
     if (list) list.scrollTop = list.scrollHeight
     return () => panel.style.removeProperty("--cf-guide-foot")
   }, [panel, step, foot])
+  // 2.8 (116): a card taller than the room beside what it lights up (a clip's card in a short iPhone panel) ran past
+  // the panel's foot with its buttons. It's moved up to end inside the panel, over what's lit if it must: its buttons
+  // («Next», «Later», «Skip tour») are what can't be lost.
+  const [lift, setLift] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const el = cardRef.current
+    if (!el || foot) return
+    const room = panel.clientHeight
+    const h = el.offsetHeight
+    if (lift !== null) return
+    // Past the foot, or (a card above what it lights up) past the top.
+    if (el.offsetTop + h > room - 8) setLift(Math.max(8, room - h - 8))
+    else if (el.offsetTop < 8) setLift(8)
+  })
   if (!spec) return null
   const hole = holeAround(parts)
   // Above the composer (the box the answer step points to), not over it.
@@ -162,18 +182,22 @@ export function GuideCard({ panel, step, touch, sync, onNext, onSkip, onTap }: {
       <Shade hole={hole} parts={parts} />
       {spec.holds && hole && <Blockers hole={hole} />}
       {spec.holds && !hole && <div class="cf-tour-block" style={{ inset: 0 }} />}
-      {!spec.bare && <div ref={cardRef} class="cf-tour-card" style={spec.foot ? { bottom: `${footGap}px` } : cardPlace(hole, panel.clientHeight)}>
+      {!spec.bare && <div ref={cardRef} class="cf-tour-card" style={spec.foot ? { bottom: `${footGap}px` } : lift !== null ? { top: `${lift}px` } : cardPlace(hole, panel.clientHeight)}>
         <div class="cf-tour-head">
           <span class="cf-tour-icon">{spec.icon}</span>
+          {count && <span class="cf-tour-count">{t("tourStep", count[0], count[1])}</span>}
         </div>
-        {spec.clip && <TourClip name={spec.clip} />}
+        {spec.clip && <TourClip name={spec.clip} mouse={!touch} paused={big} onOpen={() => setBig(true)} />}
         <strong>{t(spec.title)}</strong>
         <p>{t(spec.body, ...(spec.args ?? []).map((k) => t(k)))}</p>
         <div class="cf-tour-actions">
-          {spec.next !== "tourDone" && <button type="button" class="cf-link" onClick={onSkip}>{t("tourSkip")}</button>}
+          {/* A plan's tour: «Skip tour» ends it for good, «Later» puts it away to go on with from the "…" menu. */}
+          {spec.next !== "tourDone" && <button type="button" class="cf-link" onClick={onSkip}>{t(onLater ? "tourSkipAll" : "tourSkip")}</button>}
+          {onLater && spec.next !== "tourDone" && <button type="button" class="cf-secondary" onClick={onLater}>{t("tourLater")}</button>}
           {spec.next && <button type="button" class="cf-primary" onClick={onNext}>{t(spec.next)}</button>}
         </div>
       </div>}
+      {big && spec.clip && <ClipBig name={spec.clip} onClose={() => setBig(false)} />}
     </div>
   )
 }

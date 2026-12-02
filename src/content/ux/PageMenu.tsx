@@ -22,7 +22,7 @@ import { tipsLabel, TipsIcon } from "../tips/TipsSheet"
 import { Bell, More } from "./MessageUx"
 import { SpeakerIcon } from "../listen/useListen"
 
-export function PageMenu({ reminders, watches, trash = 0, onLater, onWatchPage, onSimilar, similarLocked, onNameChat, onReminders, onWatching, onTips, onSettings, onIntro, planTour, onListen, ultra, onTrash, onRate, onClose }: {
+export function PageMenu({ reminders, watches, trash = 0, onLater, onWatchPage, onSimilar, similarLocked, onNameChat, onReminders, onWatching, onTips, onSettings, onIntro, planTour, tourLater, onListen, ultra, onTrash, onRate, onClose }: {
   reminders: number
   // null: no watching here (not Safari).
   watches: number | null
@@ -47,6 +47,9 @@ export function PageMenu({ reminders, watches, trash = 0, onLater, onWatchPage, 
   onIntro?: () => void
   // 2.6: a Pro or Ultra subscriber's tour of the plan, again ("What's in Ultra").
   planTour?: { label: string; start: () => void }
+  // 2.8 (116): a plan's tour put away with «Later»: go on from its step. Out in the menu, not under "Other" (its
+  // card said to look for it here).
+  tourLater?: { label: string; start: () => void }
   // 2.6: read the page aloud (Ultra; without it, the plans sheet). Absent: nothing to read here.
   onListen?: () => void
   ultra?: boolean
@@ -105,6 +108,7 @@ export function PageMenu({ reminders, watches, trash = 0, onLater, onWatchPage, 
       )}
       {onNameChat && <button type="button" role="menuitem" class="cf-page-name" onClick={onNameChat}><Icon.Sparkle size={15} /> {t("orgNameChat")}</button>}
       {onListen && <button type="button" role="menuitem" class="cf-page-listen" onClick={onListen}><SpeakerIcon size={16} /> {t("listenPage")}{!ultra && <span class="cf-ultra-badge">Ultra</span>}</button>}
+      {tourLater && <button type="button" role="menuitem" class="cf-page-tour-later" onClick={tourLater.start}><Icon.Sparkle size={15} /> {tourLater.label}</button>}
       <button type="button" role="menuitem" class={`cf-page-other ${more ? "open" : ""}`} aria-expanded={more} onClick={() => setMore(!more)}>
         <More size={16} /> <span class="cf-page-other-l">{t("uxOther")}</span><svg class="cf-page-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
       </button>
