@@ -113,6 +113,23 @@ export function ownMark(r: MutationRecord): boolean {
 }
 
 /** A press the way a page hears a finger or a mouse: pointer and mouse down and up, then the click itself. */
+/** A finger's touch on the element (touchstart, touchend), where the browser makes touch events — decision 55 (ii)'s one
+ *  opening press of a phone-code list that a mobile page opens on the touch. */
+function tapTouch(el: Element): void {
+  const view = el.ownerDocument.defaultView ?? window
+  const T = (view as unknown as { TouchEvent?: typeof TouchEvent; Touch?: typeof Touch }).TouchEvent
+  const P = (view as unknown as { Touch?: typeof Touch }).Touch
+  if (!T || !P) return
+  try {
+    const r = el.getBoundingClientRect()
+    const touch = new P({ identifier: 1, target: el, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })
+    el.dispatchEvent(new T("touchstart", { bubbles: true, cancelable: true, composed: true, touches: [touch], targetTouches: [touch], changedTouches: [touch] }))
+    el.dispatchEvent(new T("touchend", { bubbles: true, cancelable: true, composed: true, touches: [], targetTouches: [], changedTouches: [touch] }))
+  } catch {
+    // (A browser without touch: the click alone.)
+  }
+}
+
 export function press(el: Element): void {
   // A link of this site that would open a new tab opens here: the agent works in its own tab (a restaurant site's restaurant
   // cards opened tabs it never saw). Another site's link keeps its own way (that's classed apart).
@@ -269,7 +286,14 @@ async function dial(el: Element, call: ToolCall): Promise<StepResult> {
     const scope: ParentNode = box ?? doc
     return Array.from(scope.querySelectorAll("[role=option], [role=menuitem], [role=menuitemradio]")).filter((o) => ((o.tagName === "INPUT" ? o.closest("label") ?? o : o) as HTMLElement).offsetParent !== null || !!box)
   }
-  if (el.getAttribute("aria-expanded") !== "true" && !el.matches("[role=listbox]")) {
+  // (Decision 55 (ii), round 154r's agoda: a phone-code combobox whose list exists only once opened, its entries without an
+  // option role. What the opening press added to the page: its shown entries that carry a calling code, the innermost.)
+  const before = new Set(Array.from(doc.querySelectorAll("*")))
+  const added = (): Element[] => Array.from(doc.querySelectorAll("li, [role=button], button, a, div, span, label")).filter((o) => !before.has(o) && !el.contains(o) && !o.contains(el) && (o as HTMLElement).offsetParent !== null && /\+\s?\d{1,4}\b/.test(o.textContent ?? "") && (o.textContent ?? "").length <= 80 && !Array.from(o.children).some((c) => /\+\s?\d{1,4}\b/.test(c.textContent ?? "")))
+  let opened = el.getAttribute("aria-expanded") === "true" || el.matches("[role=listbox]")
+  if (!opened) {
+    // (One opening press, as a finger's: a touch-first mobile page opens its list on the touch, another on the click.)
+    tapTouch(el)
     press(el)
     await stepSettle(250, 1500)
   }
@@ -280,12 +304,15 @@ async function dial(el: Element, call: ToolCall): Promise<StepResult> {
     search.dispatchEvent(new view.InputEvent("input", { bubbles: true, composed: true, inputType: "insertText", data: search.value }))
     await stepSettle(300, 1500)
   }
-  const opts = listOf()
+  const roled = listOf()
+  const opts = roled.length ? roled : added()
+  opened = opened || el.getAttribute("aria-expanded") === "true" || opts.length > 0
   const pick = chooseDial(opts.map((o) => ({ label: text(o), value: o.getAttribute("data-value") ?? o.getAttribute("value") ?? undefined, ...attrs(o) })), undefined, codes[0] ?? "", names, false, [...(call.avoid ?? []), ...(call.option ? [call.option] : [])])
   const match = pick ? opts.find((o) => text(o) === pick.chosen) : undefined
   if (!pick || !match) {
     if (el.getAttribute("aria-expanded") === "true") press(el)
-    return { ok: false, note: "no option of the list carries the number's code" }
+    // (Decision 55 (ii): a list that never appeared is said apart from one without the code.)
+    return { ok: false, note: opened ? "no option of the list carries the number's code" : "the list didn't open" }
   }
   reveal(match)
   press(match)

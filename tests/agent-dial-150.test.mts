@@ -77,3 +77,17 @@ test("15, round 150: an option that is an input inside its <label> is named by t
     assert.deepEqual(names, [`${w.gh} (233)`, `${w.us} (1)`], lang)
   }
 })
+
+test("round 155: a country's name matches with or without its marks — ё as е, É as E (four scripts)", () => {
+  const cases: Array<[string, string, string]> = [
+    ["ru", "Соединённые Штаты", "Канада"], ["fr", "Etats-Unis", "Canada"], ["de", "Vereinigte Staaten", "Kanada"], ["ja", "アメリカ合衆国", "カナダ"]
+  ]
+  for (const [lang, us, ca] of cases) {
+    // Canada first in the page's order, both with the code: the code's main territory by name, whichever way it's written.
+    const opts = [{ label: `${ca} +1` }, { label: `${us} +1` }]
+    const pick = chooseDial(opts, undefined, internationalDigits(NUM)!, dialNames(codesOf(NUM), "CY", lang), false)
+    assert.equal(pick?.chosen, `${us} +1`, lang)
+  }
+  // The device's own name written with the marks, the page's without.
+  assert.equal(chooseDial([{ label: "Канада +1" }, { label: "Соединенные Штаты +1" }], undefined, internationalDigits(NUM)!, ["Соединённые Штаты"], false)?.chosen, "Соединенные Штаты +1")
+})

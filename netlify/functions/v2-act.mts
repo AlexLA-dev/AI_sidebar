@@ -3,14 +3,14 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto"
 import type { Config, Context } from "@netlify/functions"
 
 import { clientBuild } from "../shared/answer.mts"
-import { ActError, cost, MAX_DATA_CHARS, MAX_REQUEST_CHARS, needsStrong, nextStep, PLAN_BUDGET_MS, planTask, sanitizeLog, sanitizeMap, type Usage } from "../shared/act.mts"
+import { ActError, cost, MAX_DATA_CHARS, MAX_REQUEST_CHARS, PLAN_BUDGET_MS, planTask, sanitizeLog, sanitizeMap, type Usage } from "../shared/act.mts"
 import { config as settings } from "../shared/config.mts"
 import { consume, logEvent, refund, touchInstall, type Counter } from "../shared/db.mts"
 import { clip, ipSubject, isUuid, json, preflight, readJson } from "../shared/http.mts"
 import { agentDaily, evalAccess, hasPro, resolveAccess, stepCap, type Access } from "../shared/plan.mts"
 import { requestLanguage } from "../../src/shared/agent/lang.ts"
 import { hostOf } from "../../src/shared/agent/sites.ts"
-import { hardAgain, hardDone, hardPlan } from "../shared/hard.mts"
+import { hardDone, strongSpent, strongStep } from "../shared/hard.mts"
 
 /**
  * POST /api/v2/act — the agent's next step (2.7.1, «Сделай на этой странице»; Pro and Ultra). The device sends the
@@ -104,9 +104,9 @@ export default async (req: Request, context: Context): Promise<Response> => {
     return json({ code: "BUSY" }, 503)
   }
 
-  // A step the driver failed twice goes to the stronger model, a few times a task at most.
-  const strongUsed = Math.max(0, Number(task.strongUsed) || 0)
-  const strong = needsStrong(log) && strongUsed < a.strongSteps
+  // (Decision 54: every call to the stronger model — a step the driver failed twice, 48's triggers, the third try, a re-ask —
+  // spends one count a task, at most HARD_CAP; strongStep below decides and counts.)
+  const spentStrong = strongSpent(task)
   // Measuring on a deploy preview (signed requests only): the driver may be named, to compare the models.
   const effort = measuring && (body.effort === "low" || body.effort === "medium" || body.effort === "high") ? (body.effort as "low" | "medium" | "high") : undefined
   const named = measuring && typeof body.model === "string" && (body.model === a.model || body.model === a.strongModel) ? body.model : null
@@ -114,8 +114,9 @@ export default async (req: Request, context: Context): Promise<Response> => {
   // each, two a task at most (the device keeps which ones went: task.hard). A measuring request may switch it off or on.
   const hardOn = measuring && (body.hardStep === "off" || body.hardStep === "on") ? body.hardStep === "on" : a.hardStep
   const done = hardDone(task.hard)
-  const { step20, room: hardRoom } = hardPlan({ on: hardOn, named: !!named, strong, step, done })
-  const model = named ?? (strong || step20 ? a.strongModel : a.model)
+  let model = named ?? a.model
+  let strong = false
+  let strongCalls = 0
   const started = Date.now()
   const lang = requestLanguage(request, clip(task.lang, 12) || "en")
   const planning = task.phase === "plan" && step === 0
@@ -138,15 +139,14 @@ export default async (req: Request, context: Context): Promise<Response> => {
       return json({ ok: true, plan: p.plan, token, left, stepsLeft: Math.max(0, maxSteps - stepsUsed), ...(measuring ? { model: named ?? a.planModel, effort: effort ?? a.effort, deploy, cost: Math.round(spent * 1e6) / 1e6, output: p.usage.reduce((n, u) => n + u.output, 0), thinking: p.usage.reduce((n, u) => n + (u.thinking ?? 0), 0), retried: !!p.retried, planRetried: p.planRetried ?? null, planMs: Date.now() - started } : {}) })
     }
     const stepOpts = { startHost, confirmedHere: task.confirmedHere === true, detailTyped: task.detailTyped === false ? false : task.detailTyped === true ? true : undefined, bookingPressed: task.bookingPressed === false ? false : task.bookingPressed === true ? true : undefined, signal: req.signal, fallback: a.strongModel, effort }
-    out = await nextStep(input, { ...stepOpts, model })
-    if (step20) hard = "step20"
-    // (Before a question on a flexible request: the step that asked is asked again of the stronger model, its answer taken;
-    // both calls count in the step's cost.)
-    else if (hardAgain({ room: hardRoom, step20, done, flexible: task.flexible === true, tool: out.call.tool, onStrong: model === a.strongModel })) {
-      const again = await nextStep(input, { ...stepOpts, model: a.strongModel })
-      out = { ...again, usage: [...out.usage, ...again.usage], retries: out.retries + again.retries }
-      hard = "before_question"
-    }
+    // (Before a question on a flexible request the step that asked is asked again of the stronger model, its answer taken;
+    // both calls count in the step's cost — 48, inside decision 54's count.)
+    const ran = await strongStep({ ...input, log }, { ...stepOpts, model: a.model, driver: a.model, strongModel: a.strongModel, named, hardOn, step, done, spent: spentStrong, flexible: task.flexible === true })
+    out = ran.out
+    hard = ran.hard
+    strong = ran.strong
+    strongCalls = ran.strongCalls
+    model = ran.model
   } catch (err) {
     const reason = err instanceof ActError ? err.reason : "error"
     console.error("[cf] act failed:", err instanceof Error ? err.message : err)
@@ -167,7 +167,7 @@ export default async (req: Request, context: Context): Promise<Response> => {
   const tokens = out.usage.reduce((n, u) => n + u.input + u.cacheRead + u.cacheWrite, 0)
   context.waitUntil(Promise.all([
     logEvent("agent_step", installId, {
-      task: taskId, plan: access.plan, step, tool: out.call.tool, cls: out.verdict.cls, reason: out.verdict.reason, strong, retries: out.retries, ...(hard ? { hard } : {}),
+      task: taskId, plan: access.plan, step, tool: out.call.tool, cls: out.verdict.cls, reason: out.verdict.reason, strong, strong_calls: strongCalls, model, retries: out.retries, ...(hard ? { hard } : {}),
       off_request: !!out.offRequest, items: map.items.length, prompt_tokens: tokens,
       completion_tokens: out.usage.reduce((n, u) => n + u.output, 0), cost_usd: Math.round(spent * 1e6) / 1e6,
       ms: Date.now() - started, platform, version, build
@@ -183,8 +183,10 @@ export default async (req: Request, context: Context): Promise<Response> => {
     ...(step === 0 ? { token, left } : {}),
     strong,
     ...(hard ? { hard } : {}),
+    // (Decision 54: the stronger model's calls this step spent — the device adds them to the task's count.)
+    strongCalls,
     stepsLeft: Math.max(0, maxSteps - stepsUsed),
-    // Measuring only: what the step cost and which model drove it.
+    // Measuring only: what the step cost and which model answered (decision 54: the model of the answer taken).
     // (Round 145, the director: the effort the step ran at — the request's measuring override, else the deploy's own.)
     ...(measuring ? { model, effort: effort ?? a.effort, deploy, cost: Math.round(spent * 1e6) / 1e6, tokens } : {})
   })

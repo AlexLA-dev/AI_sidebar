@@ -185,9 +185,15 @@ export function chooseDial(options: Array<{ label: string; value?: string; code?
   const withCode = fits.filter((o) => codeOf(o) === code)
   const pool = withCode.filter((o) => !avoid.has(o.label))
   if (!pool.length) return null
-  const low = (s: string) => s.toLocaleLowerCase()
+  // (Round 155's stand, ru: the page's «Соединённые Штаты» and the device's own «Соединенные Штаты» — the names compared
+  // without their marks, ё as е, É as E, both sides alike; the first +1 entry, Canada, had been taken instead.)
+  const low = (s: string) => s.toLocaleLowerCase().normalize("NFD").replace(/\p{M}/gu, "")
   const kept = keep && selected && !avoid.has(selected) ? pool.find((o) => o.label === selected || o.value === selected) : undefined
-  const named = names.map((n) => pool.find((o) => low(o.label).includes(low(n)) || (n.startsWith("-") && (low(o.value ?? "").endsWith(low(n)) || low(o.iso ?? "") === low(n.slice(1)))))).find(Boolean)
+  // (Round 155's stand, ru: the device's «Соединенные Штаты Америки» against the page's «Соединенные Штаты +1» — a name
+  // matches the option's name either way, whole words from its start, the code left out.)
+  const bare = (s: string) => low(s).replace(/\(?\s*\+\s?\d[\d\s-]*\)?/g, " ").replace(/\s+/g, " ").trim()
+  const sameName = (label: string, n: string) => { const a = bare(label), b = bare(n); return !!a && !!b && (a.includes(b) || (a.length >= 4 && (b === a || b.startsWith(`${a} `))) || (a.length >= 2 && /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(a) && b.startsWith(a))) }
+  const named = names.map((n) => pool.find((o) => (!n.startsWith("-") && sameName(o.label, n)) || (n.startsWith("-") && (low(o.value ?? "").endsWith(low(n)) || low(o.iso ?? "") === low(n.slice(1)))))).find(Boolean)
   const pick = kept ?? named ?? pool[0]
   return { code, chosen: pick.label, others: withCode.filter((o) => o !== pick).map((o) => o.label) }
 }
@@ -213,7 +219,54 @@ export function dialNames(codes: string[], region: string, lang: string): string
 }
 
 /** The calling codes a number may start with, longest first (1 to 3 digits). */
+/** Decision 58 (the director after r155r agoda w1: «2025550123» typed under a code control showing +357): the calling codes
+ *  a dial control shows now — its value, else (a button or combobox showing its choice as its name) its label. */
+export function shownCodes(dial: MapItem): string[] {
+  const v = codesIn(dial.value ?? "")
+  return v.length ? v : dial.role === "button" || dial.role === "combobox" ? codesIn(dial.label) : []
+}
+
+/** Decision 58: the code a dial control shows when it isn't the number's own («+357» for «+1 202 555 0123»); null when it
+ *  shows no code, or one of the number's. */
+export function otherCode(dial: MapItem, number: string): string | null {
+  const shown = shownCodes(dial)
+  const mine = codesOf(number)
+  if (!shown.length || !mine.length) return null
+  return shown.some((c) => mine.includes(c)) ? null : `+${shown[0]}`
+}
+
+/** Decision 58: the number's code the control shows, when it shows one of them. */
+export function ownCode(dial: MapItem, number: string): string | null {
+  const mine = codesOf(number)
+  return shownCodes(dial).find((c) => mine.includes(c)) ?? null
+}
+
 export function codesOf(value: string): string[] {
   const d = internationalDigits(value)
   return d ? [d.slice(0, 3), d.slice(0, 2), d.slice(0, 1)] : []
+}
+
+/** Decision 55 (ii), round 154r's agoda: the phone-code control's list didn't open for the device's one press, so the
+ *  person's number can't go in with the code the control shows. The device's own words to the person, in the request's
+ *  language, naming the control and its value — never a question asking for a number the field can't take. */
+const DIAL_STUCK: Record<string, (c: string, v: string, p: string) => string> = {
+  en: (c, v, p) => `The phone code «${c}» on this page shows ${v}, and its list didn't open, so your number ${p} can't go in. Please set the code on the page yourself, then tell me to continue.`,
+  ru: (c, v, p) => `Код телефона «${c}» на этой странице стоит ${v}, а его список не открылся, поэтому ваш номер ${p} не вводится. Выберите код на странице сами и напишите мне, чтобы я продолжил.`,
+  uk: (c, v, p) => `Код телефону «${c}» на цій сторінці стоїть ${v}, а його список не відкрився, тому ваш номер ${p} не вводиться. Виберіть код на сторінці самі й напишіть мені, щоб я продовжив.`,
+  de: (c, v, p) => `Die Telefonvorwahl «${c}» auf dieser Seite zeigt ${v}, und ihre Liste hat sich nicht geöffnet, deshalb lässt sich deine Nummer ${p} nicht eintragen. Bitte stell die Vorwahl auf der Seite selbst ein und sag mir dann, dass ich weitermachen soll.`,
+  fr: (c, v, p) => `L'indicatif téléphonique « ${c} » de cette page affiche ${v} et sa liste ne s'est pas ouverte : votre numéro ${p} ne peut pas être saisi. Choisissez l'indicatif sur la page vous-même, puis dites-moi de continuer.`,
+  es: (c, v, p) => `El prefijo telefónico «${c}» de esta página muestra ${v} y su lista no se abrió, así que tu número ${p} no se puede introducir. Elige tú el prefijo en la página y luego dime que siga.`,
+  it: (c, v, p) => `Il prefisso telefonico «${c}» in questa pagina mostra ${v} e il suo elenco non si è aperto, quindi il tuo numero ${p} non si può inserire. Imposta tu il prefisso sulla pagina, poi dimmi di continuare.`,
+  pt_BR: (c, v, p) => `O código de telefone «${c}» nesta página mostra ${v} e a lista dele não abriu, então seu número ${p} não pode ser inserido. Escolha o código na página você mesmo e depois me diga para continuar.`,
+  tr: (c, v, p) => `Bu sayfadaki «${c}» telefon kodu ${v} gösteriyor ve listesi açılmadı, bu yüzden ${p} numaranız girilemiyor. Kodu sayfada kendiniz seçin, sonra bana devam etmemi söyleyin.`,
+  vi: (c, v, p) => `Mã điện thoại «${c}» trên trang này đang là ${v} và danh sách của nó không mở ra, nên không nhập được số ${p} của bạn. Bạn hãy tự chọn mã trên trang rồi bảo tôi tiếp tục.`,
+  ja: (c, v, p) => `このページの電話番号の国番号「${c}」は${v}になっていて、一覧が開かなかったため、あなたの番号 ${p} を入力できません。ページで国番号をご自身で選んでから、続けるように言ってください。`,
+  ko: (c, v, p) => `이 페이지의 전화 국가 번호 «${c}»가 ${v}(으)로 되어 있고 목록이 열리지 않아 회원님의 번호 ${p}를 입력할 수 없습니다. 페이지에서 국가 번호를 직접 선택하신 뒤 계속하라고 말씀해 주세요.`,
+  zh_CN: (c, v, p) => `此页面上的电话区号「${c}」显示为 ${v}，其列表没有打开，因此无法填入你的号码 ${p}。请你在页面上自己选择区号，然后告诉我继续。`,
+  zh_TW: (c, v, p) => `此頁面上的電話國碼「${c}」顯示為 ${v}，其清單沒有打開，因此無法填入你的號碼 ${p}。請你在頁面上自己選擇國碼，然後告訴我繼續。`,
+  ar: (c, v, p) => `رمز الهاتف «${c}» في هذه الصفحة يظهر ${v} ولم تُفتح قائمته، لذلك لا يمكن إدخال رقمك ${p}. اختر الرمز في الصفحة بنفسك، ثم أخبرني أن أتابع.`
+}
+export function dialStuckLine(lang: string, control: string, value: string, phone: string): string {
+  const say = DIAL_STUCK[lang] ?? DIAL_STUCK[lang.replace(/[-_].*/, "")] ?? DIAL_STUCK.en
+  return say(control.replace(/\s*\*\s*$/, "").trim().slice(0, 40), value.trim().slice(0, 20) || "—", phone.trim())
 }

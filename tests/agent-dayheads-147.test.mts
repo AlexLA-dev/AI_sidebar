@@ -95,7 +95,7 @@ function picker(lang: Lang, accordion = true) {
       return { ok: true, note: "the page changed", changed: true }
     },
     ask: async () => replies.shift() ?? { ok: true, call: { tool: "done", summary: "ok" }, verdict: { cls: "free", reason: "read" } },
-    save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 10
+    save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 10, today: () => "2026-11-20"
   } as unknown as RunnerIO)
   return { s, io }
 }

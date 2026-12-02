@@ -219,7 +219,8 @@ export function dayOf(label0: string, near: string): string | null {
   if (!ref || label0.length > 60) return null
   // (Round 152's corpus check: «Thursday, 3 December 2026, Check-out date» read as 3 October — the «out» of «Check-out» is
   // Portuguese October. A range end's or start's own word is never a month.)
-  const label = label0.replace(new RegExp(RANGE_END.source, "giu"), " ").replace(new RegExp(RANGE_START.source, "giu"), " ")
+  // (Round 152: nor is the «out» of «Sold out», «booked out», «out of stock».)
+  const label = label0.replace(new RegExp(RANGE_END.source, "giu"), " ").replace(new RegExp(RANGE_START.source, "giu"), " ").replace(/(?<!\p{L})(sold\s*out|booked\s*out|out\s+of\s+stock|out\s+of\s+service)(?!\p{L})/giu, " ")
   // (Round 150's real run, a salon site's strip: «mar 08 2026-12-08» — Italian «mar» is Tuesday, and read as March it put the
   // asked day in March, so the run moved to the 9th. A whole ISO date in the label is the label's day.)
   const iso = /(?<!\d)(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?!\d)/.exec(label)
@@ -249,22 +250,51 @@ export function dayOf(label0: string, near: string): string | null {
 const pad2 = (n: number) => String(n).padStart(2, "0")
 const DAY_TOKEN = /^(0?[1-9]|[12]\d|3[01])(?:st|nd|rd|th|er|e|º|ª|-?го|-?е)?[.,]?$/iu
 
+// (The director after r155e-dates, ar dates-range/rsearch: «من 4 إلى 6 ديسمبر» was read as 6 Dec alone, so the request's own
+// range became a window from today. A request's day words in all 15 languages: Arabic-Indic, Persian and full-width digits
+// as ASCII, the bidi marks gone, the Levantine and Maghreb month names, Vietnamese «ngày 4 tháng 12».)
+const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+const ARABIC_MONTHS: Array<[RegExp, number]> = [
+  [/كانون\s+الثاني|جانفي/gu, 0], [/شباط|فيفري/gu, 1], [/آذار|اذار/gu, 2], [/نيسان|أفريل/gu, 3], [/أيار|ايار/gu, 4], [/حزيران|جوان/gu, 5],
+  [/تموز|جويلية|يوليوز/gu, 6], [/(?<!\p{L})آب(?!\p{L})|أوت|غشت/gu, 7], [/أيلول|ايلول|شتنبر/gu, 8], [/تشرين\s+الأول|تشرين\s+الاول/gu, 9],
+  [/تشرين\s+الثاني|نونبر/gu, 10], [/كانون\s+الأول|كانون\s+الاول|دجنبر/gu, 11]
+]
+
+/** A text's day words as the readers take them: ASCII digits, no bidi marks, the Arabic and Vietnamese month forms named. */
+export function dayText(text: string): string {
+  let t = text
+    .replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, "")
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/[\uff10-\uff19]/g, (d) => String(d.charCodeAt(0) - 0xff10))
+  if (/[\u0600-\u06ff]/.test(t)) for (const [re, m] of ARABIC_MONTHS) t = t.replace(re, EN_MONTHS[m])
+  if (/tháng/iu.test(t)) {
+    t = t.replace(/(?<!\p{L})tháng\s*(0?[1-9]|1[0-2])(?!\d)(?:\s*(?:năm\s*)?(\d{4}))?/giu, (_m, mo: string, y?: string) => `${EN_MONTHS[Number(mo) - 1]}${y ? ` ${y}` : ""}`)
+    t = t.replace(/(?<!\p{L})ngày\s+(?=\d)/giu, "")
+  }
+  return t
+}
+
 /**
  * The days (YYYY-MM-DD) a text names: «2026-12-04», «4 Dec», «December 4», «Fri, Dec 4», «04.12», «12月4日», «12월 4일»
  * (its year the one nearest to `near`). A calendar's bare «4» names no day.
  */
-export function daysInText(text0: string, near: string): string[] {
+export function daysInText(text00: string, near: string): string[] {
   const out = new Set<string>()
   const ref = /^(\d{4})-(\d{2})-(\d{2})$/.exec(near)
   if (!ref) return []
+  const text0 = dayText(text00)
   // (Round 151: Spanish and Portuguese write «9 de diciembre», «9 de dezembro» — the «de» between a day and its month goes.)
   const text1 = text0.replace(/(?<!\d)(\d{1,2})\s+de\s+(\p{L}+)/giu, (m, d: string, w: string) => (monthIn(w) >= 0 ? `${d} ${w}` : m))
   // (The director after r151i: a range written with one month is two days — «4–6 Dec», «1 - 3 dic 2026», «4.–6. Dez.»,
   // «Dec 4–6», «du 4 au 6 décembre», «с 4 по 6 декабря», «dal 4 al 6 dicembre», «12월 4일–6일», «12月4日〜6日»: each end
   // is written out with the month. And Korean «12월 1, 화» — a month and a day with its weekday, no «일» — is that day.)
-  const JOIN = "(?:[–—~〜-]|to|till|until|au|al|a|bis|по|до|até|ile|e)"
+  // (And Arabic «من 4 إلى 6», «بين 1 و7», Vietnamese «từ 4 đến 6»; a range ending in a numeric day «4 đến 6/12», «4.–6.12.».)
+  const JOIN = "(?:[–—~〜-]|to|till|until|au|al|a|bis|по|до|até|ile|e|إلى|الى|حتى|لغاية|و|đến|tới)"
   const range = (m: string, d1: string, d2: string, w: string, before: boolean) => monthIn(w) >= 0 && Number(d1) < Number(d2) && Number(d2) <= 31 ? (before ? `${w} ${d1} – ${w} ${d2}` : `${d1} ${w} – ${d2} ${w}`) : m
   const text = text1
+    .replace(new RegExp(`(?<![\\d.,:/-])(\\d{1,2})\\.?\\s*${JOIN}\\s*(\\d{1,2})([./])(\\d{1,2})\\.?(?:\\3(\\d{4}))?(?![\\d:])`, "giu"), (m, d1: string, d2: string, sep: string, mo: string, y?: string) =>
+      Number(mo) >= 1 && Number(mo) <= 12 && Number(d1) < Number(d2) && Number(d2) <= 31 ? `${d1}${sep}${mo}${y ? `${sep}${y}` : sep === "." ? "." : ""} – ${d2}${sep}${mo}${y ? `${sep}${y}` : sep === "." ? "." : ""}` : m)
     .replace(new RegExp(`(?<![\\d.,:])(\\d{1,2})\\.?\\s*${JOIN}\\s*(\\d{1,2})\\.?\\s+(\\p{L}+\\.?)`, "giu"), (m, d1: string, d2: string, w: string) => range(m, d1, d2, w, false))
     .replace(new RegExp(`(\\p{L}+\\.?)\\s+(\\d{1,2})\\s*${JOIN}\\s*(\\d{1,2})(?![\\d:.,])`, "giu"), (m, w: string, d1: string, d2: string) => range(m, d1, d2, w, true))
     .replace(/(?<!\d)(\d{1,2})\s*([月월])\s*(\d{1,2})\s*([日일])\s*(?:[–—~〜-]|부터|から|到|至|起至)\s*(\d{1,2})\s*[日일]/gu, (m, mo: string, k: string, d1: string, dk: string, d2: string) => (Number(d1) < Number(d2) ? `${mo}${k} ${d1}${dk} – ${mo}${k} ${d2}${dk}` : m))
@@ -402,8 +432,8 @@ export function weekdayWord(word: string): boolean {
 // Decision 43 (round 150; round 149's W on a hotel's own range picker: set_dates' press on the first day didn't hold, the
 // model's press meant as the check-out landed as the check-in, and nothing said so): the start and the end of a stay as the
 // page holds them, from its own fields, controls, summary or message — the words for each end in the 15 languages.
-const RANGE_START = /(?<!\p{L})(check-?in|arrival|start date|pick-?up|llegada|entrada|anreise|ankunft|arrivée|arrivo|chegada|заезд|прибытие|заїзд|giriş|チェックイン|到着|체크인|입실|入住|到达|抵達|الوصول|nhận phòng|ngày đến)(?!\p{L})/iu
-const RANGE_END = /(?<!\p{L})(check-?out|departure|end date|return date|drop-?off|salida|abreise|départ|partenza|saída|partida|выезд|отъезд|виїзд|çıkış|チェックアウト|出発|체크아웃|퇴실|退房|离店|離店|المغادرة|trả phòng)(?!\p{L})/iu
+export const RANGE_START = /(?<!\p{L})(check-?in|arrival|start date|pick-?up|llegada|entrada|anreise|ankunft|arrivée|arrivo|chegada|заезд|прибытие|заїзд|giriş|チェックイン|到着|체크인|입실|入住|到达|抵達|الوصول|nhận phòng|ngày đến)(?!\p{L})/iu
+export const RANGE_END = /(?<!\p{L})(check-?out|departure|end date|return date|drop-?off|salida|abreise|départ|partenza|saída|partida|выезд|отъезд|виїзд|çıkış|チェックアウト|出発|체크아웃|퇴실|退房|离店|離店|المغادرة|trả phòng)(?!\p{L})/iu
 const HELD = new Set(["selected", "checked", "pressed", "current"])
 
 export interface HeldDates {

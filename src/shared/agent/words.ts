@@ -383,11 +383,11 @@ export const UNAVAILABLE_WORDS = [
   "indisponível", "não disponível", "esgotado", "lotado", "sem disponibilidade", "fechado",
   "müsait değil", "uygun değil", "dolu", "tükendi", "kapalı",
   "غير متاح", "غير متوفر", "محجوز بالكامل", "لا توجد مواعيد", "مغلق",
-  "予約不可", "満席", "空きなし", "受付終了", "定休日", "休業",
-  "예약 불가", "예약불가", "마감", "매진", "휴무",
-  "不可预订", "已约满", "约满", "已满", "无空位", "已售罄",
-  "不可預訂", "已約滿", "約滿", "已滿", "無空位",
-  "không có sẵn", "hết chỗ", "đã kín", "hết lịch", "đóng cửa"
+  "予約不可", "満席", "空きなし", "受付終了", "定休日", "休業", "満室", "空室なし",
+  "예약 불가", "예약불가", "마감", "매진", "휴무", "만실", "객실 없음",
+  "不可预订", "已约满", "约满", "已满", "无空位", "已售罄", "无空房", "客满",
+  "不可預訂", "已約滿", "約滿", "已滿", "無空位", "無空房", "客滿",
+  "không có sẵn", "hết chỗ", "đã kín", "hết lịch", "đóng cửa", "hết phòng"
 ]
 
 // A booking page's cancellation terms («Free cancellation until …», «Non-refundable», «Условия отмены»): the first

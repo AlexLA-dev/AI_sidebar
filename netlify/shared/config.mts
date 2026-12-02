@@ -380,8 +380,8 @@ export const config = {
   // AGENT_DEFAULTS); Amazon is blocked unless AGENT_BLOCK_AMAZON=off.
   agent: {
     enabled: (env("AGENT") ?? "on").trim() !== "off",
-    // The driver: Claude Haiku 5.5; a step it failed twice in a row goes to the stronger model (at most `strongSteps`
-    // of them a task). The check of a step against the person's request: Claude Haiku 5.5.
+    // The driver: Claude Haiku 5.5; a step it failed twice in a row goes to the stronger model — within decision 54's one
+    // count a task (hard.mts, HARD_CAP). The check of a step against the person's request: Claude Haiku 5.5.
     model: (env("AGENT_MODEL") ?? "claude-haiku-5-5").trim(),
     strongModel: (env("AGENT_STRONG_MODEL") ?? "claude-sonnet-5-5").trim(),
     checkModel: (env("AGENT_CHECK_MODEL") ?? "claude-haiku-5-5").trim(),
@@ -390,7 +390,6 @@ export const config = {
     // (Decision 42, round 149: the plan's own reasoning off by default — round 148's arm: 3.9 s against 15.2 s, no cut, the
     // same outcomes; a measuring request's planThinking «on» or «off» overrides it.)
     planThinkingOff: (env("AGENT_PLAN_THINKING") ?? "off").trim() !== "on",
-    strongSteps: int("AGENT_STRONG_STEPS", 8),
     // (Decision 48, the owner 2026-11-30: «Добавляй сильную модель». One step from the stronger model before a question
     // goes to the person on a flexible request, and one at step 20 — at most two such steps a task, the driver as now.
     // On by default; AGENT_HARD_STEP=off restores the behaviour before it. More triggers or a higher cap need his word.)

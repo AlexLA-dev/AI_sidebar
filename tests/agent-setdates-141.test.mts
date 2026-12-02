@@ -148,7 +148,7 @@ async function runWith(call: ToolCall, note = "") {
       return { ok: true, note: "the page changed", changed: true }
     },
     waitPage: async () => {}, ask: async () => replies.shift() ?? step({ tool: "done", summary: "", why: "" }, "free", "read"),
-    save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 30
+    save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 30, today: () => "2026-11-20"
   }
   const st = newState("sd141", "Book a haircut on 4 December 2026 after 18:00", "en", "https://salon.example/book")
   st.plan = { steps: [], questions: [], perms: [], self: [], prices: [], risky: [], approved: true, booking: { kind: "appointment", date: "2026-12-04", from: "18:00", until: "21:00", minutes: 45, personal: false, venue: "Salon" } } as unknown as TaskPlan
@@ -201,7 +201,7 @@ async function runStay(calls: ToolCall[], range = true) {
       return { ok: true, note: "the page changed", changed: true }
     },
     waitPage: async () => {}, ask: async () => replies.shift() ?? step({ tool: "done", summary: "", why: "" }, "free", "read"),
-    save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 30
+    save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 30, today: () => "2026-11-20"
   }
   const st = newState("sd141s", "Book a stay for 2 adults, 2 nights, any dates in the first week of December 2026", "en", "https://salon.example/book")
   st.plan = { steps: [], questions: [], perms: [], self: [], prices: [], risky: [], approved: true, booking: { kind: "stay", date: "2026-12-01", dayLast: "2026-12-07", from: "09:00", until: "21:00", minutes: 0, personal: false } } as unknown as TaskPlan
@@ -216,7 +216,7 @@ test("a window's stay with no check-out in the plan: both days set, the nights f
 test("set_dates isn't run again on a page where it found no date control", async () => {
   const io0: DatesIO = { map: async () => ({ url: "https://x.example/p", title: "", lang: "", forms: [], more: 0, part: 1, parts: 1, text: "", items: [{ id: "1", role: "button", label: "Menu" }] }) as PageMap, press: async () => "done", type: async () => "done", stopped: async () => false }
   const replies: ActReply[] = [step({ tool: "set_dates", why: "" }, "free", "read"), step({ tool: "set_dates", why: "" }, "free", "read"), step({ tool: "done", summary: "", why: "" }, "free", "read")]
-  const io: RunnerIO = { map: async () => io0.map(), act: async () => ({ ok: true, note: "", changed: false }), waitPage: async () => {}, ask: async () => replies.shift() ?? step({ tool: "done", summary: "", why: "" }, "free", "read"), save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 30 }
+  const io: RunnerIO = { map: async () => io0.map(), act: async () => ({ ok: true, note: "", changed: false }), waitPage: async () => {}, ask: async () => replies.shift() ?? step({ tool: "done", summary: "", why: "" }, "free", "read"), save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 30, today: () => "2026-11-20" }
   const st = newState("sd141n", "Book a haircut on 4 December 2026", "en", "https://x.example/p")
   st.plan = { steps: [], questions: [], perms: [], self: [], prices: [], risky: [], approved: true, booking: { kind: "appointment", date: "2026-12-04", from: "09:00", until: "21:00", minutes: 45, personal: false } } as unknown as TaskPlan
   await drive(st, io)
@@ -274,7 +274,7 @@ test("a window's stay with no nights in the request: the tool says the last day 
       return { ok: true, note: "the page changed", changed: true }
     },
     waitPage: async () => {}, ask: async () => replies.shift() ?? step({ tool: "done", summary: "", why: "" }, "free", "read"),
-    save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 30
+    save: async () => {}, entries: async () => [], policy: { amazon: true }, maxSteps: 30, today: () => "2026-11-20"
   }
   const st = newState("sd142w", "Book a room for 2 adults, any dates in the first week of December 2026", "en", "https://salon.example/book")
   st.plan = { steps: [], questions: [], perms: [], self: [], prices: [], risky: [], approved: true, booking: { kind: "stay", date: "2026-12-01", dayLast: "2026-12-07", from: "09:00", until: "21:00", minutes: 0, personal: false } } as unknown as TaskPlan

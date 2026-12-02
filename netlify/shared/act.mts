@@ -357,6 +357,8 @@ export interface StepOutput {
   usage: Usage[]
   // Answers the code refused before one passed (the model was told why and answered again).
   retries: number
+  // Decision 54: the model of each try, in order (the last one answered).
+  models?: string[]
 }
 
 export interface StepOptions {
@@ -372,6 +374,11 @@ export interface StepOptions {
   check?: boolean
   // The model for a third try when the driver's answer was refused twice.
   fallback?: string
+  // Decision 54: the stronger model's calls this step may still make (one count a task, decision 48's cap); a try that
+  // would go to it when none is left goes to the driver (`driver`) instead, the third try included. Unset: no limit.
+  strongLeft?: number
+  strongModel?: string
+  driver?: string
   // The driver's answer when it isn't asked (the measuring tools), and the check's.
   ask?: (content: string, model: string) => Promise<{ data: unknown; usage: Usage }>
   // Measuring only (round 142, the director's third arm): the driver's effort for this request.
@@ -386,16 +393,27 @@ export async function nextStep(input: StepInput, opts: StepOptions): Promise<Ste
   let refused = input.refused
   let retries = 0
   let model = opts.model
+  const models: string[] = []
+  let strongLeft = opts.strongLeft ?? Number.POSITIVE_INFINITY
+  const strongModel = opts.strongModel ?? opts.fallback
   for (;;) {
+    // (Decision 54: a try on the stronger model spends the task's count; with none left it goes to the driver.)
+    let tryModel = model
+    if (strongModel && tryModel === strongModel) {
+      if (strongLeft > 0) strongLeft--
+      else tryModel = opts.driver ?? config.agent.model
+    }
+    models.push(tryModel)
     const content = stepMessage({ ...input, refused })
-    const answer = opts.ask ? await opts.ask(content, model) : await askJson(model, SYSTEM, content, input.noDates ? CALL_SCHEMA_NO_DATES : CALL_SCHEMA, 3000, 25_000, opts.effort ?? config.agent.effort, opts.signal)
+    const answer = opts.ask ? await opts.ask(content, tryModel) : await askJson(tryModel, SYSTEM, content, input.noDates ? CALL_SCHEMA_NO_DATES : CALL_SCHEMA, 3000, 25_000, opts.effort ?? config.agent.effort, opts.signal)
     usage.push(answer.usage)
     const checked = input.noDates && (answer.data as { tool?: string } | null)?.tool === "set_dates" ? { ok: false as const, error: "set_dates isn't offered on this page: it found no date control here; set the day with the page's own controls" } : checkCall(answer.data, input.map, input.keys ?? [])
     if (!checked.ok) {
       // Refused twice: once more with the stronger model (a task ended on a bad call before: a saved detail Haiku
-      // named that isn't there), then the task stops.
+      // named that isn't there), then the task stops. (The director after r158r's booking w1: with the task's strong count
+      // spent, the third try still happens — on the driver, as the loop's top sends it — never a bad_call in its place.)
       const more = retries === 0 || (retries === 1 && !!opts.fallback && opts.fallback !== model)
-      if (!more) return { call: { tool: "ask_user", question: "", why: checked.error }, verdict: { cls: "blocked", reason: "bad_call" }, target: null, usage, retries }
+      if (!more) return { call: { tool: "ask_user", question: "", why: checked.error }, verdict: { cls: "blocked", reason: "bad_call" }, target: null, usage, retries, models }
       retries++
       refused = checked.error
       if (retries === 2 && opts.fallback) model = opts.fallback
@@ -413,7 +431,7 @@ export async function nextStep(input: StepInput, opts: StepOptions): Promise<Ste
     })
     const item = itemById(input.map, call.id)
     const target = item ? `${item.role} "${item.label.slice(0, 80)}"` : null
-    const out: StepOutput = { call, verdict, target, usage, retries }
+    const out: StepOutput = { call, verdict, target, usage, retries, models }
     // A step that changes something and that the person would do (free) or confirm: checked against the request.
     if (opts.check !== false && CHANGES.has(call.tool) && (verdict.cls === "free" || verdict.cls === "confirm") && (call.tool === "type" || verdict.cls === "confirm" || call.tool === "go" || item?.role === "checkbox" || item?.role === "switch")) {
       try {
