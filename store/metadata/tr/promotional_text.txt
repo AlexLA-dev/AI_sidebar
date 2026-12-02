@@ -1,1 +1,1 @@
-Sayfa başka bir dilde mi? Olduğu yerde çevirin. 2.7'de yeni: her iş için Koleksiyonlar, iş ve ev için Alanlar, her metin kutusunda "Kontrol et" ve "Yeniden yaz".
+Rezervasyon formlarından bıktınız mı? ContextFlow'a sayfada ne yapacağını söyleyin: ayırtır ve doldurur, planını siz kontrol edersiniz, ödemeden önce de durur.

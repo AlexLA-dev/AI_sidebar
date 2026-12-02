@@ -1,1 +1,1 @@
-Page en langue étrangère ? Traduisez-la sur place. Nouveau dans la 2.7 : collections par tâche, espaces travail et maison, « Vérifier » et « Réécrire » dans tout champ.
+Les formulaires de réservation vous lassent ? Dites à ContextFlow quoi faire sur la page : il réserve et remplit, vous vérifiez son plan, et il s’arrête avant de payer.

@@ -1,1 +1,1 @@
-Fremdsprachige Seite? Übersetze sie direkt vor Ort. Neu in 2.7: Sammlungen für jede Aufgabe, Bereiche für Arbeit und Zuhause, „Prüfen“ und „Umschreiben“ in jedem Feld.
+Keine Lust auf Buchungsformulare? Sag ContextFlow, was auf der Seite zu tun ist: Es bucht und füllt aus, du prüfst seinen Plan, und vor dem Bezahlen hält es an.

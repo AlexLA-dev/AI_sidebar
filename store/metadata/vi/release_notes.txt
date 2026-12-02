@@ -1,17 +1,9 @@
-Có gì mới trong ContextFlow 2.7:
-• Dịch trang ngay tại chỗ. Khi trang không phải ngôn ngữ của bạn, chạm vào “Dịch” cạnh nút nổi ContextFlow: văn bản đổi ngay trên trang, liên kết và nút vẫn hoạt động, còn “Bản gốc” đưa trang về như cũ. Phần còn lại của trang được dịch dần khi bạn cuộn
-• Sau trang đầu tiên, ContextFlow hỏi có dịch mọi trang của trang web không, và một lần chạm là xong
-• Danh sách thả xuống và trợ lý trò chuyện của trang web cũng được dịch. Khi chỉ có nút và menu là ngôn ngữ khác, dịch riêng chúng không tốn câu trả lời
-• Bộ sưu tập: mọi thứ cho một việc, như chuyến đi, món đồ cần mua hay khóa học, ở cùng một chỗ. Chạm vào “Vào bộ sưu tập” dưới câu trả lời hoặc ghi chú, ContextFlow sẽ gợi ý nên đặt vào đâu. Với Pro, AI xếp các thẻ vào từng mục, “So sánh” đặt các thẻ bạn chọn cạnh nhau trong một bảng, và “Tóm tắt” tóm gọn cả bộ sưu tập. Bộ sưu tập nào cũng lưu được thành PDF. Gói Miễn phí có một bộ sưu tập tối đa 10 thẻ
-• Tìm tương tự giờ có cả trong Pro và Khóa riêng: tìm nhanh, tối đa 5 lượt mỗi tuần (trong Pro, mỗi lượt tính bằng 10 câu trả lời). Ultra tìm rộng hơn, đọc đánh giá và kiểm tra giao hàng
-• Không gian: tách riêng công việc, cá nhân và mua sắm, mỗi không gian có cuộc trò chuyện, bộ sưu tập và màu riêng. Mở một trang web trong không gian của nó một lần, và từ đó bảng ContextFlow tự chuyển đến đó. Chưa tạo không gian thứ hai thì không có gì thay đổi
-• Bảng ContextFlow mở ở cuộc trò chuyện hợp với trang, hoặc ở một cuộc trò chuyện mới. Đoán sai thì một lần chạm là đổi
-• Kiểm tra và Viết lại trong mọi ô nhập trên trang web, có xét đến nội dung trang: email bạn đang trả lời, bài đăng bạn đang bình luận. Ngắn hơn, thân thiện hơn, trang trọng hơn hoặc tự tin hơn. Pro và Ultra còn có thể gạch chân lỗi ngay khi bạn gõ
-• Thêm vào Lịch hoặc Lời nhắc ngay từ cuộc trò chuyện: ContextFlow gợi ý sự kiện hoặc lời nhắc, bạn thêm bằng một lần chạm. “Nhắc tôi” cũng có thể đưa lời nhắc vào ứng dụng Lời nhắc trên mọi thiết bị của bạn
-• Ghi chú có thể kèm ảnh chụp trang: phần đang hiện trên màn hình, hoặc cả trang trong Pro và Ultra
-• Hỏi về văn bản đã chọn, từ bảng ContextFlow hoặc ngay cạnh phần đã chọn, và cuộc trò chuyện giữ đoạn đó làm trích dẫn phía trên câu hỏi của bạn
-• Bảng ContextFlow gọn hơn: một hàng dưới câu trả lời, còn “Cả cuộc trò chuyện”, ảnh chụp trang và số câu trả lời nằm trong “+”. Chạm vào con số để xem câu trả lời đã dùng vào việc gì
-• Kéo nút nổi ContextFlow, và cả bảng ContextFlow trên iPad và Mac, sang cạnh trái hoặc phải màn hình, hoặc chọn “Cạnh màn hình” trong Cài đặt
-• Mời bạn bè: bạn của bạn nhận câu trả lời thưởng trong tuần đầu tiên, còn bạn được giảm 50% tháng đầu của Pro hoặc Ultra khi họ đặt câu hỏi vào hai ngày khác nhau
-• Văn bản đã cắt giờ cũng vào mục “Đã sao chép”
-• ContextFlow giờ đã có tiếng Thổ Nhĩ Kỳ: tổng cộng 15 ngôn ngữ
+Có gì mới trong ContextFlow 2.8:
+• “Làm”: nói cho ContextFlow biết cần làm gì trên trang, và nó sẽ làm giúp bạn. Nó đặt bàn hoặc đặt lịch hẹn, điền biểu mẫu và chọn các tùy chọn. Trước tiên, nó cho bạn xem kế hoạch: bạn trả lời câu hỏi của nó, xem những gì nó sẽ làm mà không hỏi lại, rồi chạm vào “Bắt đầu ngay”. Nó dừng lại trước khi bạn thanh toán, việc đăng nhập vẫn do bạn tự làm, và bạn có thể cho nó ngừng bất cứ lúc nào. Có trong Pro và Ultra
+• Chưa phải lúc? Chọn “Để sau, có lời nhắc”: bạn sẽ nhận được thông báo, và khi đó nó sẽ cùng bạn làm việc này
+• Chọn một đoạn văn bản rồi chạm vào “Làm” để giao cho nó một việc chỉ liên quan đến đoạn đó
+• Khi cuộc trò chuyện đang đóng, câu hỏi hoặc kết quả của một việc sẽ hiện thành bong bóng nhỏ cạnh nút nổi ContextFlow, trên mọi trang
+• Cửa sổ cookie tự đóng và chỉ chấp nhận cookie cần thiết. Bạn có thể tắt tính năng này, hoặc chỉ tắt trên một trang web, trong Cài đặt
+• Câu trả lời đầu tiên trong cuộc trò chuyện mới có kèm hai câu hỏi tiếp theo, chỉ cần chạm là hỏi
+• Mới dùng ContextFlow? Nó bắt đầu bằng những câu hỏi hợp với trang, và các mẹo hiện lần lượt từng cái một
+• Pro giờ có thêm một chút Ultra: mỗi tuần 5 phút “Nghe” và một lượt “Tìm tương tự” đầy đủ

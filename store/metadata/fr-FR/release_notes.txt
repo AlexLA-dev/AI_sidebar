@@ -1,17 +1,9 @@
-Nouveautés de ContextFlow 2.7 :
-• Traduisez une page sur place. Quand une page n’est pas dans votre langue, touchez « Traduire » près du bouton flottant ContextFlow : le texte change là où il est, liens et boutons fonctionnent toujours, et « Original » rétablit la page. Le reste de la page se traduit au fil du défilement
-• Après la première page, ContextFlow vous demande s’il faut traduire toutes les pages du site, et un toucher suffit
-• Les listes déroulantes et l’assistant de chat d’un site se traduisent aussi. Quand seuls les boutons et les menus sont dans une autre langue, les traduire ne coûte aucune réponse
-• Collections : tout ce qu’il faut pour une tâche, comme un voyage, un achat ou un cours, au même endroit. Touchez « Dans une collection » sous une réponse ou une note, et ContextFlow propose où la ranger. Avec Pro, l’IA range les cartes en sections, « Comparer » met les cartes choisies côte à côte dans un tableau, et « Synthèse » résume toute la collection. Toute collection s’enregistre en PDF. La version gratuite garde une collection de 10 cartes au plus
-• « Trouver similaire » arrive aussi dans Pro et Clé personnelle : une recherche rapide, jusqu’à 5 par semaine (dans Pro, chacune compte pour 10 réponses). Ultra cherche plus largement, lit les avis et vérifie la livraison
-• Espaces : séparez travail, vie perso et achats, chacun avec ses conversations, ses collections et sa couleur. Ouvrez une fois un site dans son espace, et le panneau y ira tout seul ensuite. Tant que vous n’avez pas créé de deuxième espace, rien ne change
-• Le panneau s’ouvre sur la conversation qui correspond à la page, ou sur une nouvelle. S’il se trompe, un toucher suffit pour changer
-• « Vérifier » et « Réécrire » dans tout champ d’un site, en tenant compte de la page : l’e-mail auquel vous répondez, la publication que vous commentez. Plus court, plus chaleureux, plus formel ou plus assuré. Pro et Ultra peuvent aussi souligner les fautes pendant la saisie
-• Ajoutez au Calendrier ou aux Rappels depuis la conversation : ContextFlow propose l’événement ou le rappel, et un toucher l’ajoute. « Me le rappeler » peut aussi le placer dans Rappels sur tous vos appareils
-• Une note peut garder une capture de la page : ce qui est à l’écran, ou toute la page avec Pro et Ultra
-• Posez une question sur un texte sélectionné, depuis le panneau ou juste à côté de la sélection, et la conversation garde ce texte en citation au-dessus de votre question
-• Un panneau plus calme : une seule ligne sous une réponse, et « Tout le chat », la capture de la page et votre compteur de réponses sont sous « + ». Touchez le compteur pour voir à quoi vos réponses ont servi
-• Faites glisser le bouton flottant ContextFlow, et le panneau sur iPad et Mac, vers l’un ou l’autre bord de l’écran, ou choisissez un côté dans Réglages
-• Invitez un ami : il reçoit des réponses bonus pendant sa première semaine, et vous obtenez 50 % de réduction sur le premier mois de Pro ou Ultra dès qu’il a posé des questions sur deux jours différents
-• Le texte coupé arrive maintenant aussi dans « Copié »
-• ContextFlow parle maintenant turc : 15 langues en tout
+Nouveautés de ContextFlow 2.8 :
+• « Faire » : dites à ContextFlow ce qu’il faut faire sur la page, et il le fait pour vous. Il réserve une table ou un rendez-vous, remplit les formulaires et choisit les options. D’abord, il montre son plan : vous répondez à ses questions, vous voyez ce qu’il fera sans demander, et vous touchez « Lancer maintenant ». Il s’arrête avant le paiement, c’est toujours vous qui vous connectez, et vous pouvez l’arrêter à tout moment. Avec Pro et Ultra
+• Pas le bon moment ? Choisissez « Plus tard, avec un rappel » : vous recevez une notification, et il fait la tâche avec vous à ce moment-là
+• Sélectionnez du texte et touchez « Faire » pour lui confier une tâche sur ce passage seulement
+• Quand le chat est fermé, la question d’une tâche ou son résultat s’affiche dans une petite bulle près du bouton flottant ContextFlow, sur n’importe quelle page
+• Les fenêtres de cookies se ferment toutes seules, avec « uniquement nécessaires ». Dans Réglages, vous pouvez désactiver cela partout ou sur un site précis
+• La première réponse d’un nouveau chat arrive avec deux questions de suivi, qu’il suffit de toucher
+• Vous découvrez ContextFlow ? Il commence par des questions adaptées à la page, et les astuces arrivent une à une
+• Pro offre maintenant un avant-goût d’Ultra : 5 minutes d’« Écouter » et une recherche complète « Trouver similaire » par semaine

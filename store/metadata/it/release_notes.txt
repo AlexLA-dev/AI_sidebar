@@ -1,17 +1,9 @@
-Novità di ContextFlow 2.7:
-• Traduci una pagina lì dov’è. Quando una pagina non è nella tua lingua, tocca «Traduci» accanto al pulsante flottante di ContextFlow: il testo cambia sul posto, link e pulsanti continuano a funzionare e «Originale» riporta la pagina com’era. Il resto della pagina si traduce mentre scorri
-• Dopo la prima pagina, ContextFlow ti chiede se tradurre tutte le pagine del sito, e basta un tocco
-• Si traducono anche i menu a tendina e l’assistente chat di un sito. Quando solo pulsanti e menu sono in un’altra lingua, tradurre soltanto quelli non consuma risposte
-• Raccolte: tutto per un’attività, come un viaggio, un acquisto o un corso, in un unico posto. Tocca «In una raccolta» sotto una risposta o una nota e ContextFlow ti suggerisce dove metterla. Con Pro, l’IA divide le schede in sezioni, «Confronta» mette le schede che scegli una accanto all’altra in una tabella e «Sintesi» riassume l’intera raccolta. Ogni raccolta si salva in PDF. Con Gratis hai una raccolta fino a 10 schede
-• «Trova simili» ora arriva anche in Pro e Chiave propria: una ricerca rapida, fino a 5 a settimana (in Pro ognuna vale 10 risposte). Ultra fa una ricerca più ampia, legge le recensioni e controlla la consegna
-• Spazi: tieni separati lavoro, vita privata e acquisti, ognuno con le sue chat, le sue raccolte e il suo colore. Apri un sito una volta nel suo spazio e il pannello ci andrà da solo. Finché non crei un secondo spazio, non cambia nulla
-• Il pannello si apre sulla chat adatta alla pagina, o su una nuova. Se sbaglia, basta un tocco per cambiare
-• «Controlla» e «Riscrivi» in ogni campo di un sito, tenendo conto della pagina: l’email a cui rispondi, il post che commenti. Più breve, più caloroso, più formale o più sicuro. Pro e Ultra possono anche sottolineare gli errori mentre scrivi
-• Aggiungi a Calendario o Promemoria direttamente dalla chat: ContextFlow ti propone l’evento o il promemoria e tu lo aggiungi con un tocco. Anche «Ricordamelo» può metterlo in Promemoria su tutti i tuoi dispositivi
-• Una nota può conservare un’istantanea della pagina: quello che vedi sullo schermo o, con Pro e Ultra, la pagina intera
-• Chiedi del testo selezionato, dal pannello o proprio accanto alla selezione, e la chat conserva quel testo come citazione sopra la tua domanda
-• Un pannello più calmo: una sola riga sotto una risposta, mentre «Tutta la chat», l’istantanea della pagina e il contatore delle risposte stanno sotto «+». Tocca il contatore per vedere per cosa sono state usate le tue risposte
-• Trascina il pulsante flottante di ContextFlow, e su iPad e Mac anche il pannello, verso uno dei due bordi dello schermo, oppure scegli un lato nelle Impostazioni
-• Invita un amico: riceve risposte bonus nella sua prima settimana, e tu hai il 50% di sconto sul primo mese di Pro o Ultra quando avrà fatto domande in due giorni diversi
-• Anche il testo tagliato ora finisce in «Copiati»
-• ContextFlow ora parla turco: 15 lingue in tutto
+Novità di ContextFlow 2.8:
+• «Fai»: di’ a ContextFlow cosa fare sulla pagina, e lo fa per te. Prenota un tavolo o un appuntamento, compila i moduli e sceglie le opzioni giuste. Prima ti mostra il piano: rispondi alle sue domande, vedi cosa farà senza chiedere e tocchi «Avvia ora». Si ferma prima del pagamento, l’accesso lo fai sempre tu e puoi fermarlo in qualsiasi momento. In Pro e Ultra
+• Non è il momento giusto? Scegli «Più tardi, con un promemoria»: ricevi una notifica e allora svolge l’attività insieme a te
+• Seleziona del testo e tocca «Fai» per affidargli un’attività solo su quella parte
+• Quando la chat è chiusa, la domanda di un’attività o il suo risultato compare in una piccola bolla accanto al pulsante flottante di ContextFlow, su qualsiasi pagina
+• Le finestre dei cookie si chiudono da sole, con «solo necessari». Nelle Impostazioni puoi disattivarlo ovunque o solo su un sito
+• La prima risposta in una nuova chat arriva con due domande di approfondimento da toccare
+• Prima volta con ContextFlow? Si parte da domande adatte alla pagina, e i consigli arrivano uno alla volta
+• Pro ora include un assaggio di Ultra: 5 minuti di «Ascolta» e una ricerca completa con «Trova simili» a settimana

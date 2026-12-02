@@ -1,1 +1,1 @@
-Trang bằng ngôn ngữ khác? Dịch ngay tại chỗ. Mới trong 2.7: Bộ sưu tập cho mọi việc, Không gian cho công việc và cá nhân, Kiểm tra và Viết lại trong mọi ô nhập.
+Chán điền biểu mẫu đặt chỗ? Hãy bảo ContextFlow cần làm gì trên trang: nó đặt chỗ và điền thông tin, bạn xem kế hoạch, và nó dừng trước khi bạn thanh toán.

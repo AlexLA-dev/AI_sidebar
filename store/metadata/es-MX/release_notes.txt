@@ -1,17 +1,9 @@
-Novedades de ContextFlow 2.7:
-• Traduce una página ahí mismo. Cuando una página no está en tu idioma, toca “Traducir” junto al botón flotante de ContextFlow: el texto cambia en su lugar, los enlaces y botones siguen funcionando, y “Original” regresa la página a como estaba. El resto de la página se traduce conforme te desplazas
-• Después de la primera página, ContextFlow te pregunta si quieres traducir todas las páginas del sitio, y basta un toque
-• También se traducen las listas desplegables y el asistente de chat de un sitio. Cuando solo los botones y menús están en otro idioma, traducirlos no gasta respuestas
-• Colecciones: todo lo de una tarea, como un viaje, una compra o un curso, en un solo lugar. Toca “A una colección” debajo de una respuesta o nota y ContextFlow te sugiere dónde va. En Pro, la IA acomoda las tarjetas en secciones, “Comparar” pone lado a lado en una tabla las tarjetas que elijas y “Resumen” hace un resumen de toda la colección. Cualquier colección se guarda en PDF. Con Gratis tienes una colección de hasta 10 tarjetas
-• “Buscar similares” ahora también llega a Pro y Clave propia: una búsqueda rápida, hasta 5 a la semana (en Pro, cada una cuenta como 10 respuestas). Ultra hace una búsqueda más amplia, lee reseñas y revisa el envío
-• Espacios: separa trabajo, vida personal y compras, cada uno con sus chats, colecciones y color. Abre un sitio en su espacio una vez y el panel se irá ahí solo. Mientras no crees un segundo espacio, nada cambia
-• El panel se abre en el chat que corresponde a la página, o en uno nuevo. Si se equivoca, con un toque cambias
-• “Revisar” y “Reescribir” en cualquier campo de un sitio, tomando en cuenta la página: el correo que estás respondiendo, la publicación que comentas. Más corto, más cálido, más formal o más seguro. Pro y Ultra también pueden subrayar errores al escribir
-• Agrega a Calendario o Recordatorios directo desde el chat: ContextFlow te sugiere el evento o el recordatorio, y lo agregas con un toque. “Recordarme” también puede ponerlo en Recordatorios en todos tus dispositivos
-• Una nota puede guardar una captura de la página: lo que se ve en pantalla o, en Pro y Ultra, la página completa
-• Pregunta sobre el texto seleccionado, desde el panel o junto a la selección, y el chat guarda ese texto como cita arriba de tu pregunta
-• Un panel más tranquilo: una sola fila debajo de cada respuesta, y “Todo el chat”, la captura de la página y tu contador de respuestas están en “+”. Toca el contador para ver en qué se usaron tus respuestas
-• Arrastra el botón flotante de ContextFlow, y el panel en iPad y Mac, a cualquiera de los dos bordes de la pantalla, o elige un lado en Configuración
-• Invita a un amigo: recibe respuestas extra durante su primera semana, y tú un 50% de descuento en el primer mes de Pro o Ultra cuando haya hecho preguntas en dos días distintos
-• El texto que cortes ahora también llega a “Copiado”
-• ContextFlow ya habla turco: 15 idiomas en total
+Novedades de ContextFlow 2.8:
+• “Hacer”: dile a ContextFlow qué hacer en la página y lo hace por ti. Reserva una mesa o agenda una cita, llena formularios y elige las opciones. Primero te muestra su plan: respondes sus preguntas, ves lo que hará sin preguntar y tocas “Iniciar ahora”. Se detiene antes de pagar, iniciar sesión sigue en tus manos y puedes detenerlo cuando quieras. En Pro y Ultra
+• ¿No es buen momento? Elige “Más tarde, con un recordatorio”: te llega una notificación y entonces hace la tarea contigo
+• Selecciona texto y toca “Hacer” para darle una tarea solo sobre esa parte
+• Con el chat cerrado, la pregunta de una tarea o su resultado aparece en una pequeña burbuja junto al botón flotante de ContextFlow, en cualquier página
+• Las ventanas de cookies se cierran solas, con “solo necesarias”. Puedes desactivarlo en todos lados o solo en un sitio, en Configuración
+• La primera respuesta en un chat nuevo trae dos preguntas de seguimiento para tocar
+• ¿Primera vez con ContextFlow? Empieza con preguntas que corresponden a la página, y los consejos llegan uno por uno
+• Pro ahora incluye una probadita de Ultra: 5 minutos de “Escuchar” y una búsqueda completa con “Buscar similares” a la semana

@@ -1,1 +1,1 @@
-Página em outro idioma? Traduza ali mesmo. Novo na 2.7: Coleções para cada tarefa, Espaços para trabalho e casa, e “Revisar” e “Reescrever” em qualquer campo.
+Cansou de formulários de reserva? Diga ao ContextFlow o que fazer na página: ele reserva e preenche, você confere o plano, e ele para antes de você pagar.
