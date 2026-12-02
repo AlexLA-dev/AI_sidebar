@@ -2723,6 +2723,10 @@ const APPROX_TIME = /(?<!\p{L})(around|about|approx\p{L}*|roughly|or so|circa|ca
 // from the named start, whatever the plan's fields say (r151l's ja dates-rangefull: the plan fixed 4–6 Dec for «the first
 // free days from 4 Dec»).
 const FIRST_FREE = /first (free|available|open)|earliest|next (free|available|open)|as soon as possible|\basap\b|soonest|erste\p{L}* (freie|verfügbare|mögliche)|frühest|nächste\p{L}* (freie|verfügbare)|so bald wie möglich|baldmöglichst|premi\p{L}+ (dates? )?(libre|disponible)|au plus tôt|dès que possible|prochaine?s? (date |place )?disponible|primer\p{L}* (fechas? )?(libre|disponible)|lo antes posible|cuanto antes|lo más pronto|próxim\p{L}* (fechas? )?(libre|disponible)|prim\p{L} (date |data )?(liber|disponibil)|prima possibile|al più presto|prossim\p{L} (data )?disponibil|primeir\p{L}* (datas? )?(livre|disponíve)|o mais (cedo|rápido) possível|próxim\p{L}* (data )?disponíve|ilk (boş|müsait|uygun)|en erken|en kısa (sürede|zamanda)|перв\p{L}* свободн|ближайш\p{L}* (свободн|доступн)|как можно (скорее|раньше)|перш\p{L}* вільн|найближч\p{L}* (вільн|доступн)|якомога (швидше|раніше)|最初の空|最短|最も早い|一番早い|できるだけ早く|가장 빠른|첫 (빈|가능한|예약 가능)|최대한 빨리|最早|第一个空|第一個空|尽快|盡快|sớm nhất|trống đầu tiên|càng sớm càng tốt|أول (موعد |تاريخ )?(متاح|شاغر|فارغ)|أقرب (موعد|تاريخ|وقت)|في أقرب وقت/iu
+// (The director's hands-on pass on the 2.8 candidate, and r159r-w1: «Get 2 adult tickets for the first day with free tickets»
+// — the plan named tomorrow with no window, and the tickets were booked for 3 Dec with today free. «The first day with free
+// tickets» is the first free day: its connector and up to two words between, in the 15 languages.)
+const FIRST_DAY_FREE = /first (day|date)s? (with|that has|that have|having|where there (is|are)|when there (is|are))( \p{L}+){0,2} (free|available|open)|primer\p{L}* (día|fecha) (con|en (el|la) que (haya|hay))( \p{L}+){0,2} (libre|disponible)|premi\p{L}+ (jour|date) (avec|où il y a)( \p{L}+){0,2} (libre|disponible)|erste\p{L}* (Tag|Datum|Termin) (mit|an dem es)( \p{L}+){0,2} (frei|verfügbar)|prim\p{L} (giorno|data) (con|in cui ci sono)( \p{L}+){0,2} (liber|disponibil)|primeir\p{L}* (dia|data) (com|em que há)( \p{L}+){0,2} (livre|disponíve)|(boş|müsait|uygun)( \p{L}+){0,2} (olan|bulunan) ilk gün|перв\p{L}* (день|дат\p{L}*|числ\p{L}*) (со?|когда есть|где есть)( \p{L}+){0,2} (свободн|доступн)|перш\p{L}* (день|дат\p{L}*) (з|із|коли є)( \p{L}+){0,2} (вільн|доступн)|(空き|空いて|残り)[^\s。、]{0,12}最初の日|(빈|남은|예약 가능한|가능한)( \p{L}+){0,2} 첫날|第一(个|個)有(空|票|余|餘)|ngày đầu tiên (còn|có)( \p{L}+){0,2} (trống|vé)|أول يوم( \p{L}+){0,3} (متاح|شاغر|فارغ|متوفر)/iu
 // «From <day>» with one day named: the start of a window, not a fixed day («from 4 to 6 December» names two: a stay's days).
 const FROM_DAY = /(?<!\p{L})(from|starting|beginning|ab|à partir du?|dès le|desde|a partir del?|dal|da|a partir de|с|з|від|từ|من|ابتداءً? من)\s+(the\s+|dem\s+|el\s+|le\s+)?\d|\d\s*(\p{L}{0,10}\s*)?(以降|から|이후|부터|起|以后|以後|之后|itibaren|['’]?(den|dan|ten|tan) itibaren)/iu
 /** Decision 57: today in a time zone (the page's, the plan's tz), YYYY-MM-DD; the device's own day when it's unknown. */
@@ -2781,7 +2785,7 @@ export function firstFree(b: PlanBooking, request: string): void {
   // (The director after r155e-dates: the request's day words read as the date readers read them — Arabic «من ٤ إلى ٦».)
   const words = dayText(request)
   const from = FROM_DAY.test(words) && daysInText(words, b.date).length === 1
-  if (!FIRST_FREE.test(words) && !from) return
+  if (!FIRST_FREE.test(words) && !FIRST_DAY_FREE.test(words) && !from) return
   b.window = "first_free"
   // (A stay's days in a window are its start and its nights: the plan's fixed end goes.)
   if (DAY_KINDS.has(b.kind)) delete b.dateEnd
