@@ -8,6 +8,7 @@ import { planOfProduct, type Plan } from "../shared/plan"
 import { keepingAnswers, type Jobs } from "../shared/jobs"
 import { DEFAULT_SETTINGS, STORAGE, type Settings } from "../shared/types"
 import { FIRST_RUN_STAMP } from "../shared/firstRun"
+import { cleanPlanTourLater, type PlanTourLater } from "../shared/planTourLater"
 import type { MadeList } from "../shared/voiced"
 import { changedSpaces, cleanSpaceList, currentSpace, emptySpaces, FIRST_SPACE, spaceOfChat, type SpaceList, type StoredSpaces } from "../shared/spaces"
 import { cardsMoved, changedCollection, cleanCollection, type Collection, type StoredCollections } from "../shared/collections"
@@ -141,6 +142,17 @@ export async function planToursSeen(): Promise<string[]> {
 export async function markPlanToursSeen(plans: string[]): Promise<void> {
   const seen = await planToursSeen()
   await set(STORAGE.planTours, [...new Set([...seen, ...plans])])
+}
+
+/** A plan's tour put away (2.8 (116), the owner: skip it now, come back to it later): which tour and the step it was
+ *  on. The "…" menu offers to go on from there (planTourResume). */
+export async function planTourLater(): Promise<PlanTourLater | null> {
+  return cleanPlanTourLater(await get<unknown>(STORAGE.planTourLater))
+}
+
+export async function setPlanTourLater(later: PlanTourLater | null): Promise<void> {
+  if (later) await set(STORAGE.planTourLater, later)
+  else await chrome.storage.local.remove(STORAGE.planTourLater)
 }
 
 // "new27": once, what 2.7 brought, for people who had ContextFlow before (a new install marks it seen: background).

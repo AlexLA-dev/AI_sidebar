@@ -9,8 +9,10 @@ import type { VNode } from "preact"
 import { useEffect, useState } from "preact/hooks"
 
 import { t } from "../shared/i18n"
-import { DEFAULT_PLAN_FACTS, PLAN_RANK, periodOfProduct, planOfProduct, productOf, type PaidPlan, type Period } from "../shared/plan"
+import { DEFAULT_PLAN_FACTS, PLAN_RANK, periodOfProduct, planOfProduct, productOf, startPeriod, type PaidPlan, type Period } from "../shared/plan"
 import type { PlanFacts, StatusInfo } from "../shared/types"
+import { agentSold } from "../shared/agentSwitch"
+import { useAgentSwitch } from "./agentSwitch"
 import { Gallery } from "./Gallery"
 import { lastPrices } from "./store"
 import * as Icon from "./icons"
@@ -51,21 +53,29 @@ export function yearlySaving(monthly: string | undefined, yearly: string | undef
   return percent >= 5 ? percent : null
 }
 
-export function tierLines(plan: PaidPlan, facts: PlanFacts): string[] {
+/** An Ultra feature the sheet opens on (2.8, В7.4: Pro's taste of it is used): its line first, its slide first. */
+export type PlansFeature = "listen" | "similar"
+
+/** What a plan adds, line by line. `agent` (2.8, the director's F8): the server's switch says the agent is on, so Pro
+ *  names it first, in the words of the app's Pro tab and the gallery (Ultra's «Everything in Pro, plus» covers it). */
+export function tierLines(plan: PaidPlan, facts: PlanFacts, feature?: PlansFeature, agent = false): string[] {
   if (plan === "byok") return [t("tierByok1"), t("tierByok2")]
-  if (plan === "pro") return [t("tierPro1", String(facts.proWeekly)), t("tierPro2"), t("tierPro3", String(facts.watch.pro))]
-  return [
-    t("tierUltra0"),
-    t("tierUltra1", String(Math.round(facts.speakWeeklySeconds / 60))),
-    t("tierUltra2", String(facts.similarWeekly)),
-    t("tierUltra3", String(facts.watch.ultra))
-  ]
+  if (plan === "pro") return [...(agent ? [t("gAgentTitle")] : []), t("tierPro1", String(facts.proWeekly)), t("tierPro2"), t("tierPro3", String(facts.watch.pro))]
+  const listen = t("tierUltra1", String(Math.round(facts.speakWeeklySeconds / 60)))
+  const similar = t("tierUltra2", String(facts.similarWeekly))
+  const lines = [t("tierUltra0"), listen, similar, t("tierUltra3", String(facts.watch.ultra))]
+  if (!feature) return lines
+  const first = feature === "listen" ? listen : similar
+  return [first, ...lines.filter((line) => line !== first)]
 }
 
-export function PlansSheet({ status, focus, onChoose, onClose }: {
+export function PlansSheet({ status, focus, feature, lead, onChoose, onClose }: {
   status: StatusInfo | null
   // The plan to show first (highlighted): Ultra from Listen, Pro from a Pro feature.
   focus: PaidPlan
+  // 2.8 (В7.4): the Ultra feature to put first, and a line on top saying why the sheet opened (a taste used up).
+  feature?: PlansFeature
+  lead?: string
   onChoose: (plan: PaidPlan, period: Period) => void
   onClose: () => void
 }): VNode {
@@ -76,11 +86,12 @@ export function PlansSheet({ status, focus, onChoose, onClose }: {
   const prices = Object.keys(given).length ? given : keptPrices
   const currentProduct = status?.store?.active ? status.store.productId : null
   const currentPlan = planOfProduct(currentProduct)
-  const [period, setPeriod] = useState<Period>(periodOfProduct(currentProduct) ?? "yearly")
+  const [period, setPeriod] = useState<Period>(startPeriod(currentProduct))
   // Own key's card, behind its link until asked for (the sheet opened on Own key shows it at once).
   const [ownOpen, setOwnOpen] = useState(focus === "byok")
   const shown = plansShown(currentPlan, ownOpen)
   const facts = status?.plans ?? DEFAULT_PLAN_FACTS
+  const agent = agentSold(useAgentSwitch(status))
   // The best yearly saving on offer, for the switch (the app's own figure when it shared one).
   const best = Math.max(0, ...shown.map((plan) => Number(prices[`${productOf(plan, "yearly")}#percent`]) || yearlySaving(prices[productOf(plan, "monthly")], prices[productOf(plan, "yearly")]) || 0))
 
@@ -91,6 +102,7 @@ export function PlansSheet({ status, focus, onChoose, onClose }: {
         <strong>{t("plansTitle")}</strong>
         <button type="button" class="cf-icon-btn" onClick={onClose} aria-label={t("close")}>×</button>
       </div>
+      {lead && <p class="cf-plans-lead">{lead}</p>}
       <div class="cf-seg cf-plans-period" role="radiogroup">
         {(["monthly", "yearly"] as const).map((p) => (
           <button type="button" key={p} role="radio" aria-checked={p === period} class={p === period ? "on" : ""} onClick={() => setPeriod(p)}>
@@ -135,7 +147,7 @@ export function PlansSheet({ status, focus, onChoose, onClose }: {
               {saved && <p class="cf-plan-saved">{t("plansSaveMoney", saved)}</p>}
               {facts && (
                 <ul class="cf-plan-lines">
-                  {tierLines(plan, facts).map((line, i) => <li key={i} class={plan === "ultra" && i === 0 ? "lead" : ""}>{line}</li>)}
+                  {tierLines(plan, facts, feature, agent).map((line, i) => <li key={i} class={plan === "ultra" && i === 0 ? "lead" : ""}>{line}</li>)}
                 </ul>
               )}
               {current ? (
@@ -153,7 +165,7 @@ export function PlansSheet({ status, focus, onChoose, onClose }: {
         <p class="cf-plans-own"><button type="button" class="cf-link" onClick={() => setOwnOpen(true)}>{t("plansOwnKeyLink")}</button></p>
       )}
       {currencyCode(prices) && <p class="cf-hint cf-plans-currency">{t("plansCurrency", currencyCode(prices)!)}</p>}
-      <Gallery facts={facts} ultra={focus === "ultra"} />
+      <Gallery facts={facts} ultra={focus === "ultra"} start={feature} />
       <p class="cf-hint">{t("plansNote")}</p>
     </div>
     </div>
