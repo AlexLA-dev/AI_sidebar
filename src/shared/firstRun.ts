@@ -25,6 +25,8 @@ export const FIRST_RUN_KEYS: readonly string[] = [
   STORAGE.orgCards, "cf:trHidden", "cf:trAutoAsked",
   // The day the ✦ was last reported (App.tsx FAB_SHOWN_KEY): a new install's first `fab.shown` goes out again.
   "cf:fabShownDay",
+  // 2.8 (116): a plan's tour put away with «Later».
+  STORAGE.planTourLater,
   // The director's review of #268 (point 5): the selection icons' tip (content/ux/SelTip.tsx), the Pro offer card's
   // count for those who ran out before (STORAGE.offerCard), a rating moment waiting from the first day
   // (background/sync.ts REVIEW_WAITING), the questions given up on (droppedAsks.ts) and the panel's stored openings

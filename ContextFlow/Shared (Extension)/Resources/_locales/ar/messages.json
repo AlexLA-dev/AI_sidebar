@@ -680,6 +680,15 @@
  "tourDone": {
   "message": "فهمت"
  },
+ "tourLater": {
+  "message": "لاحقًا"
+ },
+ "tourSkipAll": {
+  "message": "تخطي الجولة"
+ },
+ "tourClipOpen": {
+  "message": "مشاهدة بحجم كبير"
+ },
  "tourShow": {
   "message": "عرض التلميحات"
  },
@@ -868,6 +877,12 @@
  },
  "ptUltraWatchBody": {
   "message": "في «…»، يتابع «{0}» الآن حتى 50 صفحة في آن واحد."
+ },
+ "ptContinue": {
+  "message": "متابعة: ما يتضمنه {0} · {1} من {2}"
+ },
+ "ptLaterNote": {
+  "message": "الجولة متوقفة مؤقتًا. تابعها في أي وقت من «…»."
  },
  "welcomeTitle": {
   "message": "ContextFlow جاهز"

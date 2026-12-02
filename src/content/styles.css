@@ -903,14 +903,45 @@
 .cf-tour-count { font-size: 12px; color: var(--text-3); }
 .cf-tour-card strong { display: block; font-size: 15px; margin-bottom: 4px; }
 .cf-tour-card p { margin: 0 0 12px; color: var(--text-2); font-size: 13.5px; }
-.cf-tour-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.cf-tour-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
 .cf-tour-actions .cf-link { margin-inline-end: auto; }
 /* The guided first request (2.6): what's lit up can be tapped; the clear covers around it hold every other tap. */
 .cf-guide { pointer-events: none; }
 .cf-guide .cf-tour-card, .cf-tour-block { pointer-events: auto; }
 .cf-tour-block { position: absolute; }
 /* A Tips clip on a plan tour's card (2.6 (91)): the feature at work, small, the card's size kept before it loads. */
-.cf-guide-clip { display: block; width: 124px; aspect-ratio: 540 / 794; margin: 2px auto 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-2); overflow: hidden; }
+.cf-guide-clip { position: relative; display: block; width: 124px; aspect-ratio: 540 / 794; margin: 2px auto 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-2); overflow: hidden; }
+/* 2.8 (116), the owner: the clip told nothing at this size. With a mouse (a Mac's panel) the card's copy is larger,
+   and everywhere a tap on it opens it large (.cf-clip-big). */
+.cf-guide-clip.mouse { width: min(196px, 52%); }
+.cf-guide-clip-open { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; cursor: zoom-in; }
+.cf-guide-clip-grow {
+  position: absolute; right: 6px; bottom: 6px; width: 26px; height: 26px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; background: rgba(12, 10, 24, 0.62); color: #fff;
+}
+.cf-guide-clip-open:hover .cf-guide-clip-grow, .cf-guide-clip-open:focus-visible .cf-guide-clip-grow { background: var(--accent); }
+.cf-clip-big {
+  position: absolute; inset: 0; z-index: 2; pointer-events: auto; display: flex; align-items: center; justify-content: center;
+  padding: 56px 12px 16px; background: rgba(8, 7, 16, 0.86); animation: cf-fade 0.15s ease-out;
+  /* Its content box (inside the padding) is what the frame fits: as wide as it can be at the clip's shape. */
+  container-type: size;
+}
+.cf-clip-big-frame {
+  width: min(100cqw, calc(100cqh * 540 / 794)); aspect-ratio: 540 / 794; max-height: 100%;
+  border-radius: 14px; overflow: hidden; background: var(--bg-2); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+.cf-clip-big-frame .cf-clip-frame { display: block; width: 100%; height: 100%; border: 0; }
+.cf-clip-big-close {
+  position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 50%; border: 0;
+  display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.16); color: #fff; cursor: pointer;
+}
+.cf-clip-big-close:hover { background: rgba(255, 255, 255, 0.26); }
+/* «Later» on a plan's tour (2.8 (116)): where it went, for a few seconds above the question box. */
+.cf-tour-later {
+  position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 10; width: max-content; max-width: calc(100% - 24px);
+  display: flex; align-items: center; gap: 7px; padding: 10px 14px; animation: cf-fade 0.15s ease-out;
+}
+.cf-tour-later svg { flex-shrink: 0; }
 .cf-guide-clip .cf-clip-frame { display: block; width: 100%; height: 100%; border: 0; }
 .cf-guide-clip .cf-clip-missing { display: flex; align-items: center; height: 100%; margin: 0; padding: 8px; font-size: 11.5px; text-align: center; color: var(--text-3); }
 .cf-guide-pill {

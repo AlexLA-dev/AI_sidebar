@@ -98,7 +98,7 @@ import { SettingsView } from "./Settings"
 import type { SettingsAt } from "./settingsFold"
 import { shareLabels } from "./shareLabels"
 import { keptPlanNow, loadJobs, firstRunMarks, hintsWith, markHintSeen, marksAfterRead, markMemoryOffered, memoryOffered, onFirstRunChanged, onJobsChanged, resetHints, type HintKey } from "./store"
-import { deleteThread, giveConsent, hasSeenTour, loadConsent, loadSettings, onConsentChanged, loadThreads, loadSpaces, markTourSeen, lastPlanSeen, setLastPlanSeen, planToursSeen, markPlanToursSeen, noteHintCount, onSettingsChanged, onThreadsChanged, pageTexts, pinThread, purgeChats, nameThread, rememberPageText, refuseMerge, renameThread, renewalAskedPeriod, setOrgState, settleNameSuggestion, unnameThread, restoreChat, saveSettings, saveThread, selHintCount, setActiveThread, setThreadTags, offerCardCount, setNoteHintCount, setOfferCardCount, setSelHintCount, trashChat, voicedNow, onVoicedChanged, madeNow, onMadeChanged } from "./store"
+import { deleteThread, giveConsent, hasSeenTour, planTourLater, setPlanTourLater, loadConsent, loadSettings, onConsentChanged, loadThreads, loadSpaces, markTourSeen, lastPlanSeen, setLastPlanSeen, planToursSeen, markPlanToursSeen, noteHintCount, onSettingsChanged, onThreadsChanged, pageTexts, pinThread, purgeChats, nameThread, rememberPageText, refuseMerge, renameThread, renewalAskedPeriod, setOrgState, settleNameSuggestion, unnameThread, restoreChat, saveSettings, saveThread, selHintCount, setActiveThread, setThreadTags, offerCardCount, setNoteHintCount, setOfferCardCount, setSelHintCount, trashChat, voicedNow, onVoicedChanged, madeNow, onMadeChanged } from "./store"
 import { TagChip, TagEditor } from "./Tags"
 import { ThreadsView } from "./Threads"
 import { TrashView } from "./Trash"
@@ -129,6 +129,7 @@ import { splitNext } from "../shared/nextQuestions"
 import { Tour, tourSteps } from "./Tour"
 import { answerLanguage, preferredLanguages, readerLanguageName, withAnswerLanguage } from "./answerLanguage"
 import { languageName, translateTarget } from "./translateTarget"
+import { laterFits, resumeAt, type PlanTourLater } from "../shared/planTourLater"
 import { GuideCard, GuidePill, ON_PAGE, PLAN_MENU, PLAN_STEPS, PLAN_VIEW, PRO_TOUR, ULTRA_FULL_TOUR, ULTRA_TOUR, WAITING, type GuideStep } from "./Guide"
 import { ConsentCard } from "./Consent"
 import { QI_EVENTS, QuickInsert } from "./insert/QuickInsert"
@@ -686,13 +687,27 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
   const [guide, setGuide] = useState<GuideStep | null>(null)
   const guideRef = useRef<GuideStep | null>(null)
   guideRef.current = guide
-  const guideVia = useRef<"first" | "menu" | "plan" | "plan_menu">("first")
+  const guideVia = useRef<"first" | "menu" | "plan" | "plan_menu" | "plan_later">("first")
   // A plan's tour (2.6): its steps in order and the plans it covers (marked shown when it ends); null for the first one.
-  const planTour = useRef<{ steps: GuideStep[]; plans: string[] } | null>(null)
+  // Its plan and whether it's Ultra's with Pro's steps: what «Later» keeps (2.8 (116)).
+  const planTour = useRef<{ steps: GuideStep[]; plans: string[]; tier: "pro" | "ultra"; full: boolean } | null>(null)
+  // A plan's tour put away with «Later» (2.8 (116), the owner: skip it now, come back later): the "…" menu goes on
+  // from its step. Read when the panel starts and when the menu opens (another tab may have put one away or ended it).
+  const [tourLater, setTourLater] = useState<PlanTourLater | null>(null)
+  useEffect(() => {
+    void planTourLater().then(setTourLater).catch(() => undefined)
+  }, [])
+  // «Later» tapped: a line for a few seconds on where the tour is now.
+  const [laterNote, setLaterNote] = useState(false)
+  useEffect(() => {
+    if (!laterNote) return
+    const timer = setTimeout(() => setLaterNote(false), 5_000)
+    return () => clearTimeout(timer)
+  }, [laterNote])
   // Set where the guide's logic is (after what it reads); used by the panel's earlier hooks.
   const firstGuideRef = useRef<() => boolean>(() => false)
   const startGuideRef = useRef<(via: "first" | "menu") => void>(() => undefined)
-  const endGuideRef = useRef<(a: "done" | "skip" | "exit", what?: string) => void>(() => undefined)
+  const endGuideRef = useRef<(a: "done" | "skip" | "exit" | "later", what?: string) => void>(() => undefined)
   const guideToRef = useRef<(step: GuideStep) => void>(() => undefined)
   const panelRef = useRef<HTMLElement>(null)
 
@@ -3804,7 +3819,7 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
   const chipsSig = actions.map((a) => a.id).join(",")
 
   // ------------------------------------------------------------ the guided first request (2.6, Guide.tsx)
-  const reportGuide = (a: "start" | "step" | "done" | "skip" | "exit", what?: string) =>
+  const reportGuide = (a: "start" | "step" | "done" | "skip" | "exit" | "later", what?: string) =>
     void sendBackground({ type: "useEvent", f: "tour", a, what, via: guideVia.current })
   /** It can start here: a page to summarize, in the panel's chat (a selection is put aside when it starts). */
   firstGuideRef.current = () => !historyMode && pageReadable
@@ -3824,13 +3839,20 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
     setGuide("summarize")
     reportGuide("start")
   }
-  const endGuide = (a: "done" | "skip" | "exit", what?: string) => {
+  const endGuide = (a: "done" | "skip" | "exit" | "later", what?: string) => {
     const step = guideRef.current
     if (!step) return
     setGuide(null)
     if (planTour.current) {
-      void markPlanToursSeen(planTour.current.plans)
+      const tour = planTour.current
+      void markPlanToursSeen(tour.plans)
       planTour.current = null
+      // 2.8 (116): put away («Later», or the panel closed on it) unless it's on its last step: the "…" menu goes on
+      // from this step. Ended («Skip tour», its last step's «Got it»): nothing to go on with.
+      const keep = (a === "later" || (a === "exit" && what === "closed")) && tour.steps.indexOf(step) < tour.steps.length - 1
+      const later = keep ? { tier: tour.tier, full: tour.full, step, at: Date.now() } : null
+      setTourLater(later)
+      void setPlanTourLater(later)
     } else {
       setTourSeen(true)
       void markTourSeen()
@@ -3925,16 +3947,22 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
   }
   /** A plan's tour: what Pro or Ultra added. After the upgrade (via "plan"), or again from the "…" menu. Ultra for
    * someone coming from below Pro (and from the menu) has Pro's steps too. */
-  const startPlanTour = (tier: "pro" | "ultra", via: "plan" | "plan_menu", from?: string) => {
-    const full = tier === "ultra" && (via === "plan_menu" || from === "free" || from === "byok")
+  const startPlanTour = (tier: "pro" | "ultra", via: "plan" | "plan_menu" | "plan_later", from?: string, later?: PlanTourLater) => {
+    const full = later ? later.full : tier === "ultra" && (via === "plan_menu" || from === "free" || from === "byok")
     const steps = tier === "pro" ? PRO_TOUR : full ? ULTRA_FULL_TOUR : ULTRA_TOUR
-    planTour.current = { steps, plans: full || tier === "pro" ? (tier === "pro" ? ["pro"] : ["pro", "ultra"]) : ["ultra"] }
+    planTour.current = { steps, plans: full || tier === "pro" ? (tier === "pro" ? ["pro"] : ["pro", "ultra"]) : ["ultra"], tier, full }
     guideVia.current = via
     setTouring(false)
-    setView(PLAN_VIEW[steps[0]] ?? "chat")
-    guideRef.current = steps[0]
-    setGuide(steps[0])
-    reportGuide("start", steps[0])
+    // Started again (from the start or where it was put away): nothing is put away any more.
+    setTourLater(null)
+    void setPlanTourLater(null)
+    // Gone on with from «Later»: its step where it's shown, the "…" menu open for the watched pages (planEnter's).
+    const first = steps[resumeAt(steps, later ?? null)]
+    setView(PLAN_VIEW[first] ?? "chat")
+    setPageMenu(PLAN_MENU.includes(first) || (first === "ultra_similar" && !panelRef.current?.querySelector(".cf-empty .cf-chip[data-action=similar]")))
+    guideRef.current = first
+    setGuide(first)
+    reportGuide("start", first)
   }
   const startPlanTourRef = useRef(startPlanTour)
   startPlanTourRef.current = startPlanTour
@@ -5554,6 +5582,7 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
                   if (!pageMenu) {
                     void sendBackground({ type: "useEvent", f: "menu", a: "open", via: view === "threads" ? "list" : "chat" })
                     void laterItems().then((items) => setLaterCount(countOf(items))).catch(() => setLaterCount({ remind: 0, watch: 0 }))
+                    void planTourLater().then(setTourLater).catch(() => undefined)
                   }
                   setPageMenu(!pageMenu)
                 }}><More size={18} /></button>
@@ -5606,6 +5635,18 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
                       void listenPage()
                     } : undefined}
                     ultra={isUltra(plan)}
+                    tourLater={laterFits(plan, tourLater) && !guide ? (() => {
+                      const later = tourLater
+                      const steps = later.tier === "pro" ? PRO_TOUR : later.full ? ULTRA_FULL_TOUR : ULTRA_TOUR
+                      return {
+                        label: t("ptContinue", later.tier === "ultra" ? t("planUltra") : t("planPro"), resumeAt(steps, later) + 1, steps.length),
+                        start: () => {
+                          setPageMenu(false)
+                          void sendBackground({ type: "useEvent", f: "menu", a: "pick", via: view === "threads" ? "list" : "chat", what: "plan_tour_later" })
+                          startPlanTour(later.tier, "plan_later", undefined, later)
+                        }
+                      }
+                    })() : undefined}
                     planTour={plan === "pro" || plan === "ultra" ? {
                       label: t("ptMenu", plan === "ultra" ? t("planUltra") : t("planPro")),
                       start: () => {
@@ -6683,10 +6724,22 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
               step={guide}
               touch={touch}
               sync={TARGET === "safari" && settings.syncChats}
+              count={planTour.current && planTour.current.steps.includes(guide) ? [planTour.current.steps.indexOf(guide) + 1, planTour.current.steps.length] : undefined}
               onNext={guideNext}
-              onSkip={() => endGuide("skip")}
+              onSkip={() => {
+                if (planTour.current) setPageMenu(false)
+                endGuide("skip")
+              }}
+              onLater={planTour.current ? () => {
+                setPageMenu(false)
+                endGuide("later")
+                setLaterNote(true)
+              } : undefined}
               onTap={guideTap}
             />
+          )}
+          {laterNote && !guide && (
+            <div class="cf-snack cf-tour-later" role="status"><More size={14} /> <span>{t("ptLaterNote")}</span></div>
           )}
           {touring && view === "chat" && panelRef.current && (
             <Tour panel={panelRef.current} steps={tourSteps(TARGET === "safari" && settings.syncChats, touch)} onDone={endTour} />

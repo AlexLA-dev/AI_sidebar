@@ -680,6 +680,15 @@
  "tourDone": {
   "message": "Зрозуміло"
  },
+ "tourLater": {
+  "message": "Пізніше"
+ },
+ "tourSkipAll": {
+  "message": "Пропустити тур"
+ },
+ "tourClipOpen": {
+  "message": "Дивитися великим"
+ },
  "tourShow": {
   "message": "Показати підказки"
  },
@@ -868,6 +877,12 @@
  },
  "ptUltraWatchBody": {
   "message": "У «…» пункт «{0}» тепер стежить за 50 сторінками одночасно."
+ },
+ "ptContinue": {
+  "message": "Продовжити: що є в {0} · {1} з {2}"
+ },
+ "ptLaterNote": {
+  "message": "Тур на паузі. Продовжити можна будь-коли в «…»."
  },
  "welcomeTitle": {
   "message": "ContextFlow готовий до роботи"

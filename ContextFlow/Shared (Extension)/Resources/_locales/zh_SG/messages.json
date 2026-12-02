@@ -680,6 +680,15 @@
  "tourDone": {
   "message": "知道了"
  },
+ "tourLater": {
+  "message": "稍后"
+ },
+ "tourSkipAll": {
+  "message": "跳过导览"
+ },
+ "tourClipOpen": {
+  "message": "放大观看"
+ },
  "tourShow": {
   "message": "查看使用提示"
  },
@@ -868,6 +877,12 @@
  },
  "ptUltraWatchBody": {
   "message": "现在，“…”里的“{0}”最多可同时关注 50 个页面。"
+ },
+ "ptContinue": {
+  "message": "继续：{0} 包含的功能 · {1}/{2}"
+ },
+ "ptLaterNote": {
+  "message": "导览已暂停。随时可在“…”中继续。"
  },
  "welcomeTitle": {
   "message": "ContextFlow 已准备就绪"

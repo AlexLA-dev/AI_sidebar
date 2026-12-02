@@ -680,6 +680,15 @@
  "tourDone": {
   "message": "Ho capito"
  },
+ "tourLater": {
+  "message": "Più tardi"
+ },
+ "tourSkipAll": {
+  "message": "Salta il tour"
+ },
+ "tourClipOpen": {
+  "message": "Guarda in grande"
+ },
  "tourShow": {
   "message": "Mostra i suggerimenti"
  },
@@ -868,6 +877,12 @@
  },
  "ptUltraWatchBody": {
   "message": "In «…», «{0}» ora segue fino a 50 pagine insieme."
+ },
+ "ptContinue": {
+  "message": "Continua: cosa include {0} · {1} di {2}"
+ },
+ "ptLaterNote": {
+  "message": "Tour in pausa. Riprendilo quando vuoi da «…»."
  },
  "welcomeTitle": {
   "message": "ContextFlow è pronto"

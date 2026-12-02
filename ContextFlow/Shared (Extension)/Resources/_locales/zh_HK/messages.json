@@ -680,6 +680,15 @@
  "tourDone": {
   "message": "知道了"
  },
+ "tourLater": {
+  "message": "稍後"
+ },
+ "tourSkipAll": {
+  "message": "略過導覽"
+ },
+ "tourClipOpen": {
+  "message": "放大觀看"
+ },
  "tourShow": {
   "message": "顯示提示"
  },
@@ -868,6 +877,12 @@
  },
  "ptUltraWatchBody": {
   "message": "現在，「…」中的「{0}」最多可同時關注 50 個頁面。"
+ },
+ "ptContinue": {
+  "message": "繼續：{0} 包含的功能 · {1}/{2}"
+ },
+ "ptLaterNote": {
+  "message": "導覽已暫停。隨時可在「…」中繼續。"
  },
  "welcomeTitle": {
   "message": "ContextFlow 準備好了"

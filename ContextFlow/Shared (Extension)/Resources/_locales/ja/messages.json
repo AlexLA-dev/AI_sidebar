@@ -680,6 +680,15 @@
  "tourDone": {
   "message": "OK"
  },
+ "tourLater": {
+  "message": "あとで"
+ },
+ "tourSkipAll": {
+  "message": "ツアーをスキップ"
+ },
+ "tourClipOpen": {
+  "message": "大きく見る"
+ },
  "tourShow": {
   "message": "ヒントを表示"
  },
@@ -868,6 +877,12 @@
  },
  "ptUltraWatchBody": {
   "message": "「…」の「{0}」で、最大50ページを同時に見守れるようになりました。"
+ },
+ "ptContinue": {
+  "message": "続きを見る：{0}でできること · {1}/{2}"
+ },
+ "ptLaterNote": {
+  "message": "ツアーを一時停止しました。「…」からいつでも続きを見られます。"
  },
  "welcomeTitle": {
   "message": "ContextFlowの準備ができました"

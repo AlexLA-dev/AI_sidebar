@@ -680,6 +680,15 @@
  "tourDone": {
   "message": "확인"
  },
+ "tourLater": {
+  "message": "나중에"
+ },
+ "tourSkipAll": {
+  "message": "투어 건너뛰기"
+ },
+ "tourClipOpen": {
+  "message": "크게 보기"
+ },
  "tourShow": {
   "message": "팁 보기"
  },
@@ -868,6 +877,12 @@
  },
  "ptUltraWatchBody": {
   "message": "이제 ‘…’ 메뉴의 ‘{0}’ 항목으로 최대 50개 페이지를 한 번에 지켜볼 수 있습니다."
+ },
+ "ptContinue": {
+  "message": "이어서 보기: {0}에 포함된 기능 · {1}/{2}"
+ },
+ "ptLaterNote": {
+  "message": "투어를 일시 중지했습니다. 언제든 ‘…’ 메뉴에서 이어서 볼 수 있습니다."
  },
  "welcomeTitle": {
   "message": "ContextFlow가 준비됐어요"

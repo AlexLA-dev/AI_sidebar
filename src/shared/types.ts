@@ -392,6 +392,8 @@ export const STORAGE = {
   // 2.6: the plan the panel saw last (an upgrade from it starts that plan's tour) and the plans whose tour was shown.
   planLast: "cf:planLast",
   planTours: "cf:planTours",
+  // 2.8 (116): a plan's tour put away with «Later» (or by the panel closing on it): where to go on from.
+  planTourLater: "cf:planTourLater",
   // The "first time here" hints already shown (chats, video, pdf).
   hintsSeen: "cf:hintsSeen",
   // Read aloud's speed (build 90): 1, 1.2, 1.5 or 2.

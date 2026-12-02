@@ -217,7 +217,8 @@ test("the tour and the guided first request both have the step, before the chats
   assert.match(tour, /swipeStep\(touch\),\n\s+chatsStep\(sync\),\n\s+MENU_STEP\n/)
   // Nothing of its own to light up (a first chat may be empty), and still shown.
   assert.match(tour, /all\.filter\(\(s\) => s\.always \|\| hasTarget\(panel, s\.targets\)\)/)
-  assert.match(tour, /\{step\.clip && <TourClip key=\{step\.clip\} name=\{step\.clip\} \/>\}/)
+  // (2.8 (116): a tap on the clip opens it large, ClipBig.)
+  assert.match(tour, /\{step\.clip && <TourClip key=\{step\.clip\} name=\{step\.clip\} paused=\{big\} onOpen=\{\(\) => setBig\(true\)\} \/>\}/)
   assert.match(guide, /"askSel", "answer2", "swipe", "chats", "chatList", "menu",/)
   assert.match(guide, /case "swipe":\n\s+return \{ \.\.\.swipeStep\(touch\), next: "tourNext", holds: false \}/)
   // After the second answer, then on to the chats (or the "…" before there's a chat list).

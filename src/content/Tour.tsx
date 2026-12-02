@@ -2,9 +2,9 @@ import type { VNode } from "preact"
 import { useEffect, useLayoutEffect, useState } from "preact/hooks"
 
 import { t, type MessageKey } from "../shared/i18n"
-import { sameHoles, type Hole } from "./holes"
+import { partsCross, sameHoles, type Hole } from "./holes"
 import * as Icon from "./icons"
-import { TourClip } from "./TourClip"
+import { ClipBig, TourClip } from "./TourClip"
 import { More } from "./ux/MessageUx"
 
 export interface TourStep {
@@ -107,10 +107,12 @@ export function cardPlace(hole: Hole | null, height: number): Record<string, str
 
 /** The shade around `hole`, its outline and its parts' rings. */
 export function Shade({ hole, parts }: { hole: Hole | null; parts: Hole[] }): VNode {
+  // Parts apart each get a ring; parts that touch or cross (two rows of a menu) get one ring around them all.
+  const apart = parts.length > 1 && !partsCross(parts)
   return (
     <>
-      {hole && <div class={`cf-tour-hole ${parts.length > 1 ? "group" : ""}`} style={holeStyle(hole)} />}
-      {parts.length > 1 && parts.map((part, i) => <div key={i} class="cf-tour-ring" style={holeStyle(part)} />)}
+      {hole && <div class={`cf-tour-hole ${apart ? "group" : ""}`} style={holeStyle(hole)} />}
+      {apart && parts.map((part, i) => <div key={i} class="cf-tour-ring" style={holeStyle(part)} />)}
     </>
   )
 }
@@ -145,6 +147,8 @@ export function Tour({ panel, steps: all, onDone }: Props): VNode {
   // The steps whose parts are in the panel when it starts.
   const [steps] = useState(() => all.filter((s) => s.always || hasTarget(panel, s.targets)))
   const [index, setIndex] = useState(0)
+  // The card's clip, large over the panel (2.8 (116)).
+  const [big, setBig] = useState(false)
   const step = steps[index] ?? all[all.length - 1]
   const last = index >= steps.length - 1
   const parts = useParts(panel, step.targets, step)
@@ -159,7 +163,7 @@ export function Tour({ panel, steps: all, onDone }: Props): VNode {
           <span class="cf-tour-icon">{step.icon}</span>
           <span class="cf-tour-count">{t("tourStep", index + 1, Math.max(steps.length, 1))}</span>
         </div>
-        {step.clip && <TourClip key={step.clip} name={step.clip} />}
+        {step.clip && <TourClip key={step.clip} name={step.clip} paused={big} onOpen={() => setBig(true)} />}
         <strong>{t(step.title)}</strong>
         <p>{t(step.body)}</p>
         <div class="cf-tour-actions">
@@ -168,6 +172,7 @@ export function Tour({ panel, steps: all, onDone }: Props): VNode {
           <button type="button" class="cf-primary" onClick={() => (last ? onDone() : setIndex(index + 1))}>{last ? t("tourDone") : t("tourNext")}</button>
         </div>
       </div>
+      {big && step.clip && <ClipBig name={step.clip} onClose={() => setBig(false)} />}
     </div>
   )
 }

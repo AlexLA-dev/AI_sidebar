@@ -680,6 +680,15 @@
  "tourDone": {
   "message": "Đã hiểu"
  },
+ "tourLater": {
+  "message": "Để sau"
+ },
+ "tourSkipAll": {
+  "message": "Bỏ qua hướng dẫn"
+ },
+ "tourClipOpen": {
+  "message": "Xem cỡ lớn"
+ },
  "tourShow": {
   "message": "Xem mẹo"
  },
@@ -868,6 +877,12 @@
  },
  "ptUltraWatchBody": {
   "message": "Trong “…”, “{0}” giờ theo dõi tới 50 trang cùng lúc."
+ },
+ "ptContinue": {
+  "message": "Tiếp tục: {0} có gì · {1}/{2}"
+ },
+ "ptLaterNote": {
+  "message": "Đã tạm dừng hướng dẫn. Tiếp tục bất cứ lúc nào trong “…”."
  },
  "welcomeTitle": {
   "message": "ContextFlow đã sẵn sàng"

@@ -680,6 +680,15 @@
  "tourDone": {
   "message": "Anladım"
  },
+ "tourLater": {
+  "message": "Sonra"
+ },
+ "tourSkipAll": {
+  "message": "Turu atla"
+ },
+ "tourClipOpen": {
+  "message": "Büyük izle"
+ },
  "tourShow": {
   "message": "İpuçlarını göster"
  },
@@ -868,6 +877,12 @@
  },
  "ptUltraWatchBody": {
   "message": "“…” menüsündeki “{0}” artık aynı anda 50 sayfaya kadar takip edebilir."
+ },
+ "ptContinue": {
+  "message": "Devam et: {0} planında neler var · {1}/{2}"
+ },
+ "ptLaterNote": {
+  "message": "Tur duraklatıldı. İstediğin zaman “…” menüsünden devam edebilirsin."
  },
  "welcomeTitle": {
   "message": "ContextFlow hazır"
