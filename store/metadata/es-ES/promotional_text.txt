@@ -1,1 +1,1 @@
-Nuevo en la 2.6: «Buscar similares» muestra alternativas reales y comprobadas a lo que estás viendo, «Escuchar» lee cualquier página y tus chats se ordenan solos.
+¿Te cansan los formularios de reserva? Dile a ContextFlow qué hacer en la página: reserva y rellena, tú revisas su plan y se detiene antes de pagar.

@@ -1,17 +1,9 @@
-Neu in ContextFlow 2.6.1:
-• Im Safari-Panel bleibt der Chat jetzt dort, wo du gerade liest, wenn ein Vorschlag erscheint
-• Chats zum selben Thema werden jetzt zum Zusammenführen vorgeschlagen, auch wenn sie nicht zur selben Seite gehören (Pro)
-
-Neu in 2.6:
-• Ultra, ein neuer Tarif: alles aus Pro, dazu „Ähnliches finden“ und „Anhören“
-• Ähnliches finden: Du schaust dir ein Produkt, eine App, einen Artikel, ein Rezept oder einen Ort an? Tippe auf „Ähnliches finden“ und bekomm echte Alternativen: günstiger, neuer, auf Lager, kostenlos oder in deiner Sprache, oder sag in eigenen Worten, was du brauchst. Jeder Link wird geöffnet und geprüft, bevor du ihn siehst, und bei jedem kannst du den Preis beobachten
-• Anhören: Tippe unter einer Antwort auf „Anhören“ oder wähle … → „Diese Seite anhören“. Eine natürliche Stimme liest vor, in über 100 Sprachen. Auf dem iPhone läuft es bei gesperrtem Bildschirm weiter
-• Chats, die sich selbst ordnen (Pro): Unter einer neuen Antwort oder Notiz schlägt ContextFlow den passenden Chat vor, einen neuen Chat dafür oder einen deiner eigenen Tags. Die Leiste „Vorschläge“ oben im Chat zeigt alle zusammen. Ein Tippen verschiebt sie, „Widerrufen“ holt sie zurück. Ein Chat kann sich auch selbst nach seinem Thema benennen
-• „Erinnern“ und „Beobachten“ nehmen jetzt eine Notiz in deinen eigenen Worten: was du prüfen willst oder woran du erinnert werden möchtest
-• Markiere Text, und die Schnellaktionen warten direkt im Feld „Deine Frage …“ darunter: „Zusammenfassen“, „Übersetzen“, „Einfach erklären“, „Ähnliches finden“ und mehr
-• Markierter Text schon in deiner Sprache? „Übersetzen“ bietet jetzt eine andere Sprache an, etwa Englisch
-• „Chats“ in der App: ein Suchfeld, nach Wörtern oder nach Bedeutung (Pro)
-• Eigener Schlüssel, Pro und Ultra gibt es jetzt auch jährlich. Der Wechsel von Pro zu Ultra gilt sofort, und Apple erstattet, was von Pro noch übrig ist
-• Neu bei ContextFlow? Eine kurze Einführung begleitet dich durch deine erste Antwort und zählt nicht zu deinen Antworten des Tages
-• Nach einem Update zeigt „Neuigkeiten“ in der App die wichtigsten Änderungen mit kurzen Clips
-• ContextFlow spricht jetzt traditionelles Chinesisch, Arabisch und Vietnamesisch: insgesamt 14 Sprachen
+Neu in ContextFlow 2.8:
+• „Erledigen“: Sag ContextFlow, was auf der Seite zu tun ist, und es erledigt das für dich. Es reserviert einen Tisch oder bucht einen Termin, füllt Formulare aus und wählt die passenden Optionen. Zuerst zeigt es seinen Plan: Du beantwortest seine Fragen, siehst, was es ohne Rückfrage macht, und tippst auf „Jetzt starten“. Vor dem Bezahlen hält es an, das Anmelden bleibt bei dir, und du kannst es jederzeit stoppen. In Pro und Ultra
+• Gerade ungünstig? Wähle „Später, mit Erinnerung“: Du bekommst eine Mitteilung, und dann erledigt es die Aufgabe mit dir zusammen
+• Markiere Text und tippe auf „Erledigen“, um ihm eine Aufgabe nur zu diesem Teil zu geben
+• Ist der Chat geschlossen, erscheint die Frage einer Aufgabe oder ihr Ergebnis als kleine Blase neben der schwebenden ContextFlow-Taste, auf jeder Seite
+• Cookie-Fenster schließen sich von selbst, mit „Nur notwendige“. In den Einstellungen kannst du das ausschalten, ganz oder nur für eine Website
+• Die erste Antwort in einem neuen Chat bringt zwei Anschlussfragen zum Antippen mit
+• Neu bei ContextFlow? Zum Start gibt es Fragen, die zur Seite passen, und Tipps kommen einer nach dem anderen
+• Pro enthält jetzt einen Vorgeschmack auf Ultra: 5 Minuten „Anhören“ und eine volle Suche mit „Ähnliches finden“ pro Woche

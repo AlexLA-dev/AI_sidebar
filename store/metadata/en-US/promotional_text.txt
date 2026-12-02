@@ -1,1 +1,1 @@
-New in 2.6: Find similar shows real, checked alternatives to what you're looking at, Listen reads any page aloud, and your chats keep themselves in order.
+Tired of booking forms? Tell ContextFlow what to do on the page: it books and fills things in, you check its plan, and it stops before you pay.

@@ -1,13 +1,9 @@
-What's new in ContextFlow 2.7:
-• Translate a page right where it is. When a page isn't in your language, tap “Translate” by the floating ContextFlow button: the text changes in place, links and buttons keep working, and “Original” brings the page back. The rest of the page translates as you scroll
-• Collections: everything for one task, like a trip, a purchase or a course, in one place. Tap “To collection” under an answer or a note, and ContextFlow suggests where it goes. In Pro, the AI sorts the cards into sections, “Compare” puts the cards you pick side by side in a table, and “Summary” sums up the whole collection. Any collection saves as a PDF. Free keeps one collection of up to 10 cards
-• Find similar now comes with Pro and Own key too: a quick search, up to 5 a week (in Pro, each one counts as 10 answers). Ultra searches wider, reads reviews and checks delivery
-• Spaces: keep work, personal and shopping apart, each with its own chats, collections and color. Open a site in its space once, and the panel goes there by itself. Until you make a second space, nothing changes
-• The panel opens on the chat that fits the page, or on a new one. One tap switches if it guessed wrong
-• Check and Rewrite in any field on a site, with the page in mind: the email you're answering, the post you're commenting on. Shorter, warmer, more formal or more confident. Pro and Ultra can also underline mistakes as you type
-• Add to Calendar or Reminders right from the chat: ContextFlow suggests the event or reminder, and you add it with one tap. Remind me can also put it in Reminders on all your devices
-• A note can keep a snapshot of the page: what's on screen, or the whole page in Pro and Ultra
-• Drag the floating ContextFlow button, and the panel on iPad and Mac, to either edge of the screen, or pick a side in Settings
-• Invite a friend: they get bonus answers for their first week, and you get 50% off the first month of Pro or Ultra once they've asked questions on two different days
-• Cut text now lands in Copied too
-• ContextFlow now speaks Turkish: 15 languages in all
+What's new in ContextFlow 2.8:
+• Do: tell ContextFlow what to do on the page, and it does it for you. It books a table or an appointment, fills in forms and picks the options. First it shows its plan: you answer its questions, see what it will do without asking, and press Start now. It stops before you pay, signing in stays yours, and you can stop it any time. In Pro and Ultra
+• Not the right moment? Pick “Later, with a reminder”: you get a notification, and it does the task with you then
+• Select text and tap “Do” to give it a task about just that part
+• When the chat is closed, a task's question or its result shows as a small bubble by the floating ContextFlow button, on any page
+• Cookie windows close by themselves, with only the necessary cookies. You can turn this off, or keep it off on a site, in Settings
+• The first answer in a new chat comes with two follow-up questions to tap
+• New to ContextFlow? It starts with questions that fit the page, and tips come one at a time
+• Pro now includes a taste of Ultra: 5 minutes of Listen and one full Find similar search a week

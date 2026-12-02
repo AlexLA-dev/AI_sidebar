@@ -1,1 +1,1 @@
-Nouveau dans la 2.6 : « Trouver similaire » montre de vraies alternatives vérifiées, « Écouter » lit toute page à voix haute et vos conversations se rangent seules.
+Les formulaires de réservation vous lassent ? Dites à ContextFlow quoi faire sur la page : il réserve et remplit, vous vérifiez son plan, et il s’arrête avant de payer.

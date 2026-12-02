@@ -44,7 +44,8 @@ const SHOP = site(lang === "ru" ? "zvukodom.store" : "soundhouse.store", "produc
 // The build's own words (menu items the 2.5 scenes look for), in the capture's language.
 const messages = JSON.parse(readFileSync(join(extArg, "_locales", existsSync(join(extArg, "_locales", lang)) ? lang : "en", "messages.json"), "utf8"))
 // The browser's locale for the capture's language (2.7's localized first screens: de, fr, it, es, zh_TW).
-const LOCALE = { en: "en-US", ru: "ru-RU", de: "de-DE", fr: "fr-FR", it: "it-IT", es: "es-ES", zh_TW: "zh-TW", tr: "tr-TR" }[lang] ?? "en-US"
+const LOCALE = { en: "en-US", ru: "ru-RU", de: "de-DE", fr: "fr-FR", it: "it-IT", es: "es-ES", zh_TW: "zh-TW", tr: "tr-TR", ar: "ar", ja: "ja-JP", ko: "ko-KR",
+  pt_BR: "pt-BR", uk: "uk-UA", vi: "vi-VN", zh_CN: "zh-CN" }[lang] ?? "en-US"
 const msg = (key, ...args) => args.reduce((text, a, i) => text.replace(`{${i}}`, a), messages[key].message)
 
 const DEVICES = {
@@ -88,7 +89,10 @@ async function session(name) {
     headless: true,
     // Full Chromium: the default headless shell can't load extensions.
     ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: "chromium" }),
-    args: [`--disable-extensions-except=${extDir}`, `--load-extension=${extDir}`, `--lang=${LOCALE}`, "--host-resolver-rules=MAP *.example 127.0.0.1, MAP *.studio 127.0.0.1, MAP *.store 127.0.0.1"],
+    args: [`--disable-extensions-except=${extDir}`, `--load-extension=${extDir}`, `--lang=${LOCALE}`, "--host-resolver-rules=MAP *.example 127.0.0.1, MAP *.studio 127.0.0.1, MAP *.store 127.0.0.1, MAP *.pt 127.0.0.1",
+      // 2.8's content script calls crypto.randomUUID, which a plain-http page that isn't localhost doesn't have (Safari's
+      // sites are https): the stand's own hosts count as secure.
+      `--unsafely-treat-insecure-origin-as-secure=${["tabernadolargo.pt", "weeklyreview.example", "mail.northwind.studio", "mail.sevveter.studio", "soundhouse.store", "zvukodom.store", "viajardespacio.es"].map((h) => BASE.replace("localhost", h)).join(",")}`],
     locale: LOCALE,
     userAgent: d.ua, viewport: d.viewport, deviceScaleFactor: d.scale, hasTouch: d.touch
   })
@@ -123,7 +127,12 @@ async function fresh(s, { dark = false, url = ARTICLE, threads = null, extra = {
       // 2.5's first-time tips (the eye and the bell, the button by a field) and organizing's Free cards stay out of the shots.
       "cf:watchTips": { eye: true, later: true }, "cf:selIconsTip": true, "cf:insertTipSeen": true,
       "cf:orgCards": { thirdTag: true, mess: { chats: [], at: 0, closed: true } },
-      "cf:settings": { textSize: "large", fab: "on", ...settings }, "cf:settingsUpdatedAt": Date.now(), ...rest })
+      "cf:settings": { textSize: "large", fab: "on", ...settings }, "cf:settingsUpdatedAt": Date.now(),
+      // 2.8's tips come from one coordinator (src/content/coach): a long-time user's, every tip taken, none this session.
+      "cf:coach": { v: 1, first: Date.now() - 40 * 86400000, panelOpens: 60, answers: 90, askDays: [], own: true, limitAt: 0, copies: 4,
+        hints: Object.fromEntries(["fab_pulse", "sel_ask", "translate_pill", "cookie_line", "sel_icons", "write_tip", "note_tip", "organize_consent", "organize_mess", "organize_tags", "byok_offer", "renewal", "media_tip", "chats_tip", "side", "whatsnew", "invite", "page_similar", "page_watch", "page_summary", "page_listen", "page_video", "page_templates", "page_remind", "page_calendar", "page_agent", "google_offer", "collect_tip"].map((h) => [h, { shown: 2, dismissed: 0, done: true }])),
+        session: { start: Date.now(), last: Date.now(), shown: null, settled: true }, capDay: "", capId: null, seeded: true },
+      ...rest })
     if (threads) await chrome.storage.local.set({ "cf:threads": threads, "cf:activeThread": { id: Object.keys(threads)[0], at: Date.now() } })
   }, { threads, extra, lists })
   await s.page.emulateMedia({ colorScheme: dark ? "dark" : "light" })
@@ -981,6 +990,14 @@ async function translatePage(s) {
   await s.page.waitForTimeout(1800)
   await s.page.evaluate(() => window.scrollTo(0, 0))
   await s.page.waitForTimeout(500)
+  // From build 110 the pill asks once whether to translate every page of the site. Someone who wants the guide in
+  // their language says Yes, and the pill then reads Original · language · Whole site.
+  const yes = s.page.locator(".cf-tr .cf-tr-label + .cf-tr-btn")
+  if (await yes.waitFor({ timeout: 6000 }).then(() => true, () => false)) {
+    await press(s, yes)
+    await s.page.locator(".cf-tr .cf-tr-site.on").waitFor({ timeout: 4000 }).catch(() => undefined)
+    await s.page.waitForTimeout(300)
+  }
   // The page from its picture down (no half line under the status bar): the translated paragraph and its links under
   // it, clear of the "Original" button by ✦. Should the button still sit on the paragraph, the page goes up a little.
   await s.page.evaluate(() => { const h = document.querySelector(".hero"); window.scrollTo(0, h.getBoundingClientRect().top + window.scrollY) })
@@ -1227,6 +1244,52 @@ async function noteShot(s) {
   await s.page.waitForTimeout(600)
 }
 
+
+// 2.8, the agent («Do», Pro): a restaurant's own booking page; «+» → Do, the request in the capture's language, the
+// plan card (its own frame: the callout), the terrace chosen, «Start now», then the finished task over the booked page.
+// The stand runs it scripted (PREVIEW_ACT=1 STORE_ACT=1, tools/preview/agent-store.json).
+const AGENT_STORE = JSON.parse(readFileSync(join(process.env.CF_ROOT ?? process.cwd(), "tools/preview/agent-store.json"), "utf8"))
+const AGENT_T = AGENT_STORE[lang] ?? AGENT_STORE.en
+const BOOKING = site("tabernadolargo.pt", "booking")
+async function agentScene(s) {
+  await fresh(s, { url: BOOKING })
+  await open(s)
+  await s.page.locator(".cf-panel.in").waitFor()
+  await press(s, s.page.locator(`button[aria-label="${msg("plusButton")}"]`).first())
+  await press(s, s.page.locator(".cf-plus-item[role=menuitemcheckbox]").filter({ hasText: msg("agentMode") }).first())
+  await s.page.locator(".cf-input textarea").fill(AGENT_T.request)
+  await s.page.waitForTimeout(300)
+  if (s.d.touch) await s.page.locator(".cf-send").click(); else await s.page.keyboard.press("Enter")
+  await s.page.locator(".cf-agent-plan").waitFor({ timeout: 30000 })
+  await s.page.waitForTimeout(500)
+  // The seating question: the terrace. «Press “Confirm booking”» stays the person's: its box unticked (the director, as
+  // a new user has it), so the agent asks «Do it?» before booking and the person says Yes.
+  await press(s, s.page.locator(".cf-agent-plan .cf-agent-options .cf-chip").nth(1))
+  await s.page.waitForTimeout(400)
+  for (const box of await s.page.locator(".cf-agent-plan .cf-agent-fill input[type=checkbox]").all()) {
+    if (await box.isChecked().catch(() => false)) { await press(s, box); await s.page.waitForTimeout(300) }
+  }
+  await s.page.evaluate(shadow(`(r) => { const c = r.querySelector(".cf-agent-plan"); c && c.scrollIntoView({ block: "end" }) }`))
+  await s.page.waitForTimeout(300)
+  await shot(s, `${s.k}-agentplan`); await rect(s, `${s.k}-agentplan`, [".cf-agent-plan", ".cf-panel"])
+  await press(s, s.page.locator(".cf-agent-plan .cf-primary"))
+  // «Do it?» before «Confirm booking»: Yes in the bubble (a sheet closes while the agent works), in the panel, or in the
+  // strip under the page (a side panel).
+  const until = Date.now() + 90000
+  while (!(await s.page.locator("body.booked").count()) && Date.now() < until) {
+    const yes = [
+      s.page.locator(".cf-agent-bubble .cf-agent-bubble-actions .cf-primary", { hasText: msg("agentYes") }).first(),
+      s.page.locator(".cf-panel .cf-primary", { hasText: msg("agentYes") }).first(),
+      s.page.locator(".cf-agent-float.ask .cf-primary").first()
+    ]
+    for (const b of yes) if (await b.isVisible().catch(() => false)) { await press(s, b); await s.page.waitForTimeout(700); break }
+    await s.page.waitForTimeout(400)
+  }
+  await s.page.locator("body.booked").waitFor({ timeout: 5000 })
+  await s.page.waitForFunction(shadow(`(r) => r && r.textContent.includes(${JSON.stringify(AGENT_T.summary.slice(0, 24))})`), null, { timeout: 30000 })
+  await s.page.waitForTimeout(1200)
+}
+
 const ONLY = process.env.ONLY?.split(",")
 const want = (d) => !ONLY || ONLY.includes(d)
 
@@ -1235,6 +1298,23 @@ for (const name of ["iphone", "ipad", "mac"]) {
   const s = await session(name)
   const k = name
   // 2.7: the version's new features (Ultra stand): SCENES picks some of them.
+  if (process.env.SET === "v28") {
+    try { await agentScene(s) } catch (e) { await shot(s, `${k}-agent-fail`); console.error("agent", e.message.split("\n")[0]); await s.ctx.close(); continue }
+    await shot(s, `${k}-agent`); await rect(s, `${k}-agent`, [".cf-fab", "@#done"])
+    // The finished task in the chat: the bubble's «Show» opens it, its steps folded under the result.
+    try {
+      // A sheet (iPhone) closes while the agent works: the result is a bubble by the circle, «Show» opens it. A side
+      // panel (iPad, Mac) stays open with the result already in it.
+      const bubbleShow = s.page.locator(".cf-agent-bubble .cf-agent-bubble-actions .cf-primary").first()
+      if (await bubbleShow.isVisible().catch(() => false)) await press(s, bubbleShow)
+      await s.page.locator(".cf-panel.in").waitFor({ timeout: 8000 })
+      await s.page.waitForTimeout(900)
+      await shot(s, `${k}-agentdone`); await rect(s, `${k}-agentdone`, [".cf-panel", ".cf-agent", "@#done"])
+    } catch (e) { console.error("agentdone", e.message.split("\n")[0]) }
+    console.log(k, "agent ok")
+    await s.ctx.close()
+    continue
+  }
   if (process.env.SET === "v27") {
     const v27 = [
       ["translate", () => translatePage(s), [".cf-tr", ".cf-fab", "@main", "@#p1"]],

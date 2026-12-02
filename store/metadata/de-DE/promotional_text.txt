@@ -1,1 +1,1 @@
-Neu in 2.6: „Ähnliches finden“ zeigt echte, geprüfte Alternativen zu dem, was du dir ansiehst, „Anhören“ liest jede Seite vor, und deine Chats ordnen sich selbst.
+Keine Lust auf Buchungsformulare? Sag ContextFlow, was auf der Seite zu tun ist: Es bucht und füllt aus, du prüfst seinen Plan, und vor dem Bezahlen hält es an.
