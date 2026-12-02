@@ -1553,7 +1553,7 @@ export function laterStart(state: AgentState, map: PageMap): string | null {
   const held = heldDates(map, b.date)
   const start = held.start ?? state.stay?.in
   if (!start || start <= b.date) return null
-  if (daysInText((state.replies ?? []).join("\n"), b.date).includes(start)) return null
+  if (personDays(state).includes(start)) return null
   const earlier: string[] = []
   for (let d = b.date; d < start && earlier.length < 31; d = addDays(d, 1)) earlier.push(d)
   const open = earlier.filter((d) => !(state.fullStarts ?? []).includes(d))
@@ -1604,13 +1604,14 @@ export function searchFirst(state: AgentState, map: PageMap): string | null {
 export function bookingDays(state: AgentState, map: PageMap): { date: string; dateEnd?: string } | null {
   const b = state.plan?.booking
   if (!b?.date) return null
-  const replied = daysInText((state.replies ?? []).join("\n"), b.date).filter((d) => showsDay(map, d)).sort()
+  // (Decision 59: the person's stay is their last answer naming days, never days merged across answers.)
+  const ps = personStay(state)
   if (b.dateEnd) {
     if (showsDay(map, b.date) && showsDay(map, b.dateEnd)) return { date: b.date, dateEnd: b.dateEnd }
-    return replied.length >= 2 ? { date: replied[0], dateEnd: replied[replied.length - 1] } : null
+    return ps?.out && showsDay(map, ps.in) && showsDay(map, ps.out) ? { date: ps.in, dateEnd: ps.out } : null
   }
   if (pageShowsDay(state, map, b.date)) return { date: b.date }
-  if (replied.length) return { date: replied[0] }
+  if (ps && showsDay(map, ps.in)) return { date: ps.in }
   // (Round 146's gate, the director: this check reads the day the page shows chosen, never the day the device last set —
   // the device's own day counts only while the page shows it, or by its own day press on a page with no chosen-day
   // control, as amended.)
@@ -1627,13 +1628,43 @@ export function bookingDays(state: AgentState, map: PageMap): { date: string; da
 // Decision 51: a picker's month or week arrows, in the 15 languages (they show days, they don't move toward the booking).
 const PICKER_NAV = /^\s*([‹›«»←→<>]|(previous|prev|next|anterior|siguiente|précédent|suivant|vorherig\p{L}*|nächst\p{L}*|precedente|successiv\p{L}*|próximo|seguinte|önceki|sonraki|предыдущ\p{L}*|следующ\p{L}*|попередн\p{L}*|наступн\p{L}*|trước|sau|السابق|التالي)\s+(month|week|mes|semana|mois|semaine|monat|woche|mese|settimana|mês|ay|hafta|месяц|неделя|місяць|тиждень|tháng|tuần|شهر|أسبوع)|(month|week|mes|mois|monat|mese|mês|ay|месяц|місяць|tháng|شهر)\s+(previous|prev|next|anterior|siguiente|précédent|suivant|precedente|successivo|próximo|seguinte|önceki|sonraki|trước|sau|السابق|التالي)|前の月|次の月|前月|翌月|이전 달|다음 달|上个月|下个月|上個月|下個月)\s*$/iu
 
+/** Decision 59 (the director after r158gr-w1 cloudbeds: two answers, 2–4 Dec then 5–7 Dec, were read as 2–7 Dec): the
+ *  person's stay is the last answer that names days, read on its own — its first day and its last; earlier answers are
+ *  replaced, never merged. An answer naming one day only is a new check-in (or the day) and, for a stay, keeps the
+ *  request's number of nights. `days` is every day that answer names, with the stay's end. Null when no answer names a day. */
+export function personStay(state: AgentState): { in: string; out?: string; days: string[] } | null {
+  const b = state.plan?.booking
+  if (!b?.date) return null
+  for (const reply of [...(state.replies ?? [])].reverse()) {
+    const read = [...new Set(daysInText(reply, b.date))]
+    if (!read.length) continue
+    // (A written day read both ways — «12/05» as 5 Dec and as 12 May — isn't a stay between them: only the days within a
+    // month of the one nearest the booking's day.)
+    const gap = (x: string, y: string) => Math.abs(Date.parse(x) - Date.parse(y)) / 86_400_000
+    const anchor = read.reduce((a, d) => (gap(d, b.date!) < gap(a, b.date!) ? d : a))
+    const named = read.filter((d) => gap(d, anchor) <= 31).sort()
+    const start = named[0]
+    let end: string | undefined = named.length > 1 ? named[named.length - 1] : undefined
+    if (!end && DAY_KINDS.has(b.kind)) {
+      const nights = b.dateEnd ? Math.max(1, Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000)) : nightsIn(state.request)
+      if (nights) end = addDays(start, nights)
+    }
+    return { in: start, ...(end ? { out: end } : {}), days: [...new Set([...named, ...(end ? [end] : [])])] }
+  }
+  return null
+}
+/** Decision 59: the days the person's last answer gives (empty when none does). */
+function personDays(state: AgentState): string[] {
+  return personStay(state)?.days ?? []
+}
+
 /** Decision 51: the stay the booking goes for now, and whose it is — the person's answer, the stay set_dates last set, or
  *  the named stay. */
 export function wrongWant(state: AgentState): { in: string; out?: string; whose: string } | null {
   const b = state.plan?.booking
   if (!b?.date || !DAY_KINDS.has(b.kind)) return null
-  const replied = daysInText((state.replies ?? []).join("\n"), b.date).sort()
-  if (replied.length) return { in: replied[0], ...(replied.length > 1 ? { out: replied[replied.length - 1] } : {}), whose: "the person gave" }
+  const ps = personStay(state)
+  if (ps) return { in: ps.in, ...(ps.out ? { out: ps.out } : {}), whose: "the person gave" }
   if (state.staySet) return { ...state.staySet, whose: "set_dates set" }
   if (namedDay(state) && b.dateEnd) return { in: b.date, out: b.dateEnd, whose: "the request names" }
   return null
@@ -1677,8 +1708,7 @@ function stayDayRefusal(state: AgentState, item: MapItem, pressed: string | null
   }
   // (No stay set and set_dates found no date control: the model presses the days by hand, by the window's rules.)
   if (!state.staySet && (state.datesNone ?? []).length) return null
-  const replied = daysInText((state.replies ?? []).join("\n"), b.date)
-  if (replied.includes(pressed)) return null
+  if (personDays(state).includes(pressed)) return null
   const set = state.staySet
   if (set && !set.out && pressed > set.in && pressed <= addDays(set.in, 30)) return null
   const nights = b.dateEnd ? Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000) : nightsIn(state.request)
@@ -1779,7 +1809,7 @@ export function namedDayTime(state: AgentState, item: MapItem, call: ToolCall): 
   const day = call.date && /^\d{4}-\d{2}-\d{2}$/.test(call.date) ? call.date : null
   if (!day || day === b.date) return null
   if (!(call.time || looksLikeSlot(item.label) || looksLikeSlot(call.option ?? ""))) return null
-  if (daysInText((state.replies ?? []).join("\n"), b.date).includes(day)) return null
+  if (personDays(state).includes(day)) return null
   return `this request names its day, ${dayWords(b.date)}: a time on ${dayWords(day)} isn't for it — choose a time on ${dayWords(b.date)}, or, if that day has none the request allows, ask_user with the page's nearest real options (that day and the next free ones)`
 }
 
@@ -4016,7 +4046,7 @@ async function datesStep(state: AgentState, io: RunnerIO, map: PageMap, call: To
   // (Decision 53 (b, d), the director after r152r-w2: on an earliest-free request the model moves the start only through the
   // device's own walk — set_dates walks from the window's first start the page hasn't shown unavailable by its own sign;
   // a later day is taken as the start only when the person gave it. The model's words («sold out») are never the page's.)
-  const repliedDays = daysInText((state.replies ?? []).join("\n"), b.date)
+  const repliedDays = personDays(state)
   let walkNote = ""
   if (!auto && DAY_KINDS.has(b.kind) && earliestFree(b) && from > b.date && !repliedDays.includes(from)) {
     const open = firstOpenStart(state, b, from)
