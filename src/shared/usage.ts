@@ -104,7 +104,7 @@ export const FEATURES: Record<string, Feature> = {
   // 2.6: "action" by a chip in the field (via "chip", what: the action) on iPhone and iPad.
   bubble: {
     since: "2.0", on: "ext", actions: ["shown", "ask", "action", "question", "note", "template", "remind"], via: ["chip", "button"],
-    fields: { what: ["sel_summarize", "sel_translate", "sel_explain", "sel_improve", "sel_reply", "sel_similar"] }
+    fields: { what: ["sel_summarize", "sel_translate", "sel_explain", "sel_improve", "sel_reply", "sel_similar", "sel_do"] }
   },
   // 2.8 (events-2.8 §2, rung 7): "shown" once a device day when the circle first shows on a page, with the page's kind
   // (and `first` the first time ever); "tap" when it opens the panel.

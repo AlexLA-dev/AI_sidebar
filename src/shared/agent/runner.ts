@@ -118,7 +118,7 @@ export interface AgentState {
   status: AgentStatus
   log: LogEntry[]
   lines: AgentLine[]
-  pending?: { call: ToolCall; verdict: StepVerdict; target: string | null; offRequest?: string; fill?: FillLine[]; price?: string; recap?: Recap; serviceOther?: { asked: string; row: string; id?: string; unread?: boolean } }
+  pending?: { call: ToolCall; verdict: StepVerdict; target: string | null; offRequest?: string; fill?: FillLine[]; price?: string; recap?: Recap; serviceOther?: { asked: string; row: string; id?: string; unread?: boolean }; row?: string }
   // The plan card (status "plan"), then the approved plan the steps go by (2.7.1, the owner's autonomy note).
   plan?: TaskPlan
   summary?: string
@@ -1222,6 +1222,11 @@ export function checkDayLine(state: AgentState, map: PageMap): void {
  */
 const SERVICE_LIKE = /\d\s?(?:min|мин|хв|分|분|dk|phút|دقيقة|h\s?\d{1,2})|[€£$₽¥₩₺₴]|(?<![\p{L}])(?:EUR|RUB|USD|GBP|TRY|AED|JPY|KRW|UAH|руб)(?![\p{L}])/iu
 
+/** A label that is only a price, a duration and marks («€20», «30 min · $15», «₩20,000 ✓»): no word that names a service. */
+export function bareMark(label: string): boolean {
+  return !/\p{L}{2,}/u.test(label.replace(new RegExp(SERVICE_LIKE.source, "giu"), " ").replace(/\d+\s?(?:h|ч|год|saat|giờ|时间|시간|時間)(?![\p{L}])/giu, " "))
+}
+
 /** A row's words without its own control's word at the end («… €26 Choose» → «… €26»). */
 function rowName(row: string, label: string): string {
   const r = row.replace(/\s+/g, " ").trim()
@@ -1248,7 +1253,9 @@ async function serviceOther(state: AgentState, io: RunnerIO, map: PageMap, call:
   if (!terms.length || !(state.serviceRows?.page === pageKey(map.url) ? state.serviceRows.service : servicePage(map))) return false
   const label = item.label.trim()
   if (!label || isDateLabel(label) || looksLikeSlot(label) || /^\d{1,2}[:.]\d{2}/.test(label)) return false
-  let row = SERVICE_LIKE.test(label) ? label : ""
+  // (The 116 review: a control whose name is only a price or a duration — «€20» inside the card «Men's Haircut · 30min» — names
+  // no service: its row is read around it, so the card's title counts and the plan's service is found without a question.)
+  let row = SERVICE_LIKE.test(label) && !bareMark(label) ? label : ""
   let near = ""
   // (A row the device's own scan read on this page — decision 35's rows — is that control's row.)
   if (!row && call.id && state.serviceRows?.page === pageKey(map.url)) row = state.serviceRows.found?.find((x) => x.id === call.id)?.text ?? ""
@@ -1270,6 +1277,9 @@ async function serviceOther(state: AgentState, io: RunnerIO, map: PageMap, call:
     state.serviceOffer = { asked: terms[0], row: (near || label).slice(0, 80), unread: true }
     return true
   }
+  // (A price-only control whose row couldn't be read: the words just before it and its price, as before the 116 fix — the
+  // card still comes when they don't name the plan's service.)
+  if (!row && bareMark(label) && SERVICE_LIKE.test(label)) row = `${near} ${label}`.trim()
   if (!row || !SERVICE_LIKE.test(row)) return false
   if (terms.some((t) => termFits(row, t))) {
     state.servicePressed = row.slice(0, 80)
@@ -3924,7 +3934,7 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
         state.status = "confirm"
         // (A booking's last press: what it books goes with the question.)
         const recap = verdict.reason === "submit" && state.plan?.booking ? recapOf(state, map, true) : null
-        state.pending = { call, verdict, target, ...(reply.offRequest ? { offRequest: reply.offRequest } : {}), ...(price ? { price } : {}), ...(recap ? { recap: { ...recap, press: true } } : {}), ...(other19 && state.serviceOffer ? { serviceOther: state.serviceOffer } : {}) }
+        state.pending = { call, verdict, target, ...(reply.offRequest ? { offRequest: reply.offRequest } : {}), ...(price ? { price } : {}), ...(recap ? { recap: { ...recap, press: true } } : {}), ...(other19 && state.serviceOffer ? { serviceOther: state.serviceOffer } : {}), ...(verdict.reason === "priced_choice" && state.serviceChosenId === call.id && state.servicePressed ? { row: state.servicePressed.slice(0, 80) } : {}) }
       }
       break
     }

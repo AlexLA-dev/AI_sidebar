@@ -180,7 +180,9 @@ test("B1: a press that belongs to another place than the chosen one is refused, 
 test("B3: the task that just ended shows its end card open; earlier tasks stay folded; an answer-only task shows its answer", () => {
   const panel = readFileSync("src/content/agent/AgentPanel.tsx", "utf8")
   assert.match(panel, /const \[open, setOpen\] = useState\(\(\) => endsOpen\(state\)\)/)
-  assert.match(panel, /const endsOpen = \(s: PanelAgent\) => !past && /)
+  // (2.8, the owner's review of 116: a closed task stays as its record — an earlier one opens with its result shown and its
+  // steps folded; one that only answered keeps its answer under its line.)
+  assert.match(panel, /const endsOpen = \(s: PanelAgent\) => past \? !\(s\.status === "done" && !!s\.summary && s\.lines\.every\(\(l\) => READS\.has\(l\.tool\)\)\) : s\.status/)
   assert.match(panel, /if \(endsOpen\(state\)\) setOpen\(true\)/)
 })
 
