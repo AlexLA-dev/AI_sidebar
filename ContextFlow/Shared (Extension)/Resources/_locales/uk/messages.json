@@ -3590,6 +3590,33 @@
  "agentPlanNow": {
   "message": "Зараз"
  },
+ "agentRunWhen": {
+  "message": "Запустити агента"
+ },
+ "agentRunLater": {
+  "message": "Пізніше, з нагадуванням"
+ },
+ "agentStartNow": {
+  "message": "Запустити зараз"
+ },
+ "agentStepsCount_one": {
+  "message": "{0} крок"
+ },
+ "agentStepsCount_two": {
+  "message": "{0} кроку"
+ },
+ "agentStepsCount_few": {
+  "message": "{0} кроки"
+ },
+ "agentStepsCount_many": {
+  "message": "{0} кроків"
+ },
+ "agentStepsCount_other": {
+  "message": "{0} кроку"
+ },
+ "agentSelectionContext": {
+  "message": "Виділено на сторінці: «{0}»"
+ },
  "agentPermPersonal": {
   "message": "Вписати ваші дані з прохання: {0}"
  },

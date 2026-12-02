@@ -112,7 +112,8 @@ test("a silent tab (no answer at all after another app): the quiet watchdog trea
   // Anything heard clears it (the question got there) and the link is fine.
   assert.match(app, /heardAny = true\s*pendingAskRef\.current = null\s*if \(linkLostRef\.current\) setLinkLost\(false\)/)
   // On coming back: no answer to agentGet → the link is gone, said in the chat with «Повторить» and a reload.
-  assert.match(app, /sendBackground<\{ state: PanelAgent \| null \}>\(\{ type: "agentGet" \}\)\.then\(\(r\) => \{\s*setLinkLost\(r === null\)/)
+  // (2.8, the owner's review of 116: the answer brings the tab's records too.)
+  assert.match(app, /sendBackground<\{ state: PanelAgent \| null; past\?: PanelAgent\[\] \}>\(\{ type: "agentGet" \}\)\.then\(\(r\) => \{\s*setLinkLost\(r === null\)/)
   assert.match(app, /\{linkLost && !error && \(\s*<div class="cf-card error" role="status">\s*<p>\{t\("errLink"\)\}<\/p>/)
   assert.match(app, /onClick=\{recheckLink\}><Icon\.Retry \/> \{t\("retry"\)\}/)
   // Known gone: a question errors at once, a task says so before waiting on a background that can't hear it.

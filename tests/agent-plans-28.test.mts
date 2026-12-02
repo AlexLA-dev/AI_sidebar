@@ -45,8 +45,9 @@ test("the agent without Pro: the plans message (place agent), its help one link 
   assert.match(block, /onEvent=\{offerEvent\("agent"\)\}/)
   assert.match(block, /t\("agentHelpLink"\)/)
   assert.doesNotMatch(block, /openApp\("subscribe"\)/)
-  // The chip, Do in «+», the quick chip and the server's PRO_ONLY all open it.
-  assert.equal((app.match(/setAgentUpsell\(true\)/g) ?? []).length, 4)
+  // The chip, Do in «+», the quick chip, the selection's «Do» chip (the owner's review of 116) and the server's PRO_ONLY
+  // all open it.
+  assert.equal((app.match(/setAgentUpsell\(true\)/g) ?? []).length, 5)
   assert.match(read("src/content/ux/PlanOffer.tsx"), /export type OfferPlace = "limit" \| "memory" \| "pro_only" \| "ultra_only" \| "agent"/)
   assert.match(read("src/shared/usage.ts"), /chat_plans: \{[\s\S]*?via: \["limit", "memory", "pro_only", "ultra_only", "return", "settings", "agent"\]/)
 })

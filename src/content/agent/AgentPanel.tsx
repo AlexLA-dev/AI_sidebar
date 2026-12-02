@@ -14,7 +14,7 @@ import { daysAsIso } from "../../shared/agent/dates"
 import { AMAZON_TEXT } from "../../shared/amazon"
 import { TEST_PLAN } from "../../shared/config"
 import type { FormKey } from "../../shared/agent/formdata"
-import { t, type MessageKey } from "../../shared/i18n"
+import { pluralForm, t, type MessageKey } from "../../shared/i18n"
 import { askAccess } from "./AppleAccess"
 import { keyName } from "./MyDetails"
 import * as Icon from "../icons"
@@ -135,7 +135,7 @@ export function stepText(state: Pick<PanelAgent, "pending">): string {
     case "go": return p.verdict.reason === "other_site" ? t("agentStepGo", name) : t("agentStepClick", name)
     // (Decision 16: a priced choice is a choice with its price, not a payment — the card says so.)
     // (Decision 19g: another service than the asked one — the person chooses it or not.)
-    default: return p.verdict.reason === "service_other" && p.serviceOther?.unread ? t("agentStepServiceUnread", p.serviceOther.asked, p.serviceOther.row) : p.verdict.reason === "service_other" && p.serviceOther ? t("agentStepServiceOther", p.serviceOther.asked, p.serviceOther.row) : p.verdict.reason === "priced_choice" ? t("agentStepPricedChoice", name) : t("agentStepClick", name)
+    default: return p.verdict.reason === "service_other" && p.serviceOther?.unread ? t("agentStepServiceUnread", p.serviceOther.asked, p.serviceOther.row) : p.verdict.reason === "service_other" && p.serviceOther ? t("agentStepServiceOther", p.serviceOther.asked, p.serviceOther.row) : p.verdict.reason === "priced_choice" ? t("agentStepPricedChoice", p.row ?? name) : t("agentStepClick", name)
   }
 }
 
@@ -384,14 +384,18 @@ function PlanCard({ plan, host, onPlan, later, onStop, failed, saved, onRemember
           </ul>
         </>
       )}
-      <div class="cf-seg cf-agent-when" role="radiogroup" aria-label={t("agentLater")}>
-        <button type="button" role="radio" aria-checked={mode === "now"} class={mode === "now" ? "on" : ""} onClick={() => setMode("now")}>{t("agentPlanNow")}</button>
-        <button type="button" role="radio" aria-checked={mode === "later"} class={mode === "later" ? "on" : ""} onClick={() => setMode("later")}>{t("agentLater")}</button>
+      {/* When the agent runs — not the booking's day (the owner's review of 116: «Now / Later» read as either). */}
+      <div class="cf-agent-when-row">
+        <span class="cf-agent-when-label" aria-hidden="true">{t("agentRunWhen")}</span>
+        <div class="cf-seg cf-agent-when" role="radiogroup" aria-label={t("agentRunWhen")}>
+          <button type="button" role="radio" aria-checked={mode === "now"} class={mode === "now" ? "on" : ""} onClick={() => setMode("now")}>{t("agentPlanNow")}</button>
+          <button type="button" role="radio" aria-checked={mode === "later"} class={mode === "later" ? "on" : ""} onClick={() => setMode("later")}>{t("agentRunLater")}</button>
+        </div>
       </div>
       {mode === "later" && <LaterFields hasWatch={!!later?.hasWatch} canAlso={!!later?.canAlso} past={!!later?.past} onChange={setLaterChoice} />}
       <div class="cf-card-actions">
         <button type="button" class="cf-primary" disabled={sending} onClick={start}>
-          {mode === "later" ? t("agentLaterSet") : t("agentStart")}
+          {mode === "later" ? t("agentLaterSet") : t("agentStartNow")}
         </button>
         <button type="button" class="cf-secondary" onClick={onStop}>{t("cancel")}</button>
       </div>
@@ -416,6 +420,9 @@ function markOf(status: PanelAgent["status"], error?: string): { sign: string; t
   }
 }
 
+/** The tasks whose steps the person opened in this panel (by the task's id). */
+const STEPS_OPEN = new Set<string>()
+
 export function AgentPanel({ state, onAnswer, onUndo, onClose, onHelp, onPlan, later, past, planFailed, saved, onRemember }: Props): VNode {
   clockFrom(state.request)
   // A finished task folds to one line (2.7.1, the owner: «свёрнутыми по дефолту в одну строку… с возможностью
@@ -424,7 +431,9 @@ export function AgentPanel({ state, onAnswer, onUndo, onClose, onHelp, onPlan, l
   // The task that just ended in this chat shows its end card open — its result, «Nothing was booked», what's left (the
   // director's device pass on 72264bba: only the folded row showed, the end seen after a tap). Earlier tasks of the tab
   // stay folded; a task that only answered a question shows its answer under its line.
-  const endsOpen = (s: PanelAgent) => !past && s.status !== "running" && s.status !== "plan" && s.status !== "confirm" && s.status !== "fill" && s.status !== "self" && s.status !== "asked" && !(s.status === "done" && !!s.summary && s.lines.every((l) => READS.has(l.tool)))
+  // (2.8, the owner's review of 116: a closed task stays in the chat as its record — the request, the result, the steps
+  // folded — so an earlier task opens the same way: its result shown, its steps behind «N steps ›».)
+  const endsOpen = (s: PanelAgent) => past ? !(s.status === "done" && !!s.summary && s.lines.every((l) => READS.has(l.tool))) : s.status !== "running" && s.status !== "plan" && s.status !== "confirm" && s.status !== "fill" && s.status !== "self" && s.status !== "asked" && !(s.status === "done" && !!s.summary && s.lines.every((l) => READS.has(l.tool)))
   const [open, setOpen] = useState(() => endsOpen(state))
   useEffect(() => {
     if (endsOpen(state)) setOpen(true)
@@ -459,6 +468,14 @@ export function AgentPanel({ state, onAnswer, onUndo, onClose, onHelp, onPlan, l
   // greyed twice in a row).
   const shown = state.lines.filter((l, i, all) => (l.text || l.target || l.popup) && !(i > 0 && !l.ok && !all[i - 1].ok && l.tool === all[i - 1].tool && (l.target ?? "") === (all[i - 1].target ?? "")))
   const lines = finished ? shown : shown.slice(-8)
+  // The steps fold to one line, «12 steps ›», and open on a tap (2.8, the owner's review of 116: «полотно текста про шаги по
+  // дефолту держать свернутым»). Kept open across the card's redraws while the task goes on (it's drawn anew each step).
+  const [stepsOpen, setStepsOpenState] = useState(() => STEPS_OPEN.has(state.id))
+  const setStepsOpen = (on: boolean) => {
+    if (on) STEPS_OPEN.add(state.id)
+    else STEPS_OPEN.delete(state.id)
+    setStepsOpenState(on)
+  }
   // The card stays in view as the task goes on: its newest line, its question, its result.
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -509,8 +526,14 @@ export function AgentPanel({ state, onAnswer, onUndo, onClose, onHelp, onPlan, l
         <ol class="cf-agent-plan-steps">{state.plan.steps.map((l, i) => <li key={i} dir="auto">{planStepText(state.plan!, i, l)}</li>)}</ol>
       )}
       {lines.length > 0 && (
+        <button type="button" class="cf-agent-steps-toggle" aria-expanded={stepsOpen} onClick={() => setStepsOpen(!stepsOpen)}>
+          <span>{t(`agentStepsCount_${pluralForm(shown.length)}` as MessageKey, shown.length)}</span>
+          <span class={`cf-agent-row-more ${stepsOpen ? "open" : ""}`} aria-hidden="true">›</span>
+        </button>
+      )}
+      {lines.length > 0 && stepsOpen && (
         <ol class="cf-agent-lines">
-          {lines.map((l, i) => (
+          {shown.map((l, i) => (
             // Test builds: when each step ran, from the task's start (the background-tab probe), on hover only (the owner
             // on 118: one type scale, no «+80s» in the log).
             <li key={i} class={l.ok ? "ok" : "no"} dir="auto" title={TEST_PLAN && l.at ? `+${Math.round((l.at - state.startedAt) / 1000)}s` : undefined}>
@@ -634,7 +657,8 @@ export function AgentPanel({ state, onAnswer, onUndo, onClose, onHelp, onPlan, l
           {undone && !state.canUndo && <p class="cf-agent-meta">{t("agentUndone")}</p>}
           <div class="cf-card-actions">
             {state.canUndo && !past && <button type="button" class="cf-secondary" onClick={() => { setUndone(true); onUndo() }}>{t("agentUndo")}</button>}
-            <button type="button" class="cf-secondary" onClick={onClose}>{t("close")}</button>
+            {/* Close files the task in the chat as its record (2.8, the owner's review of 116); a record folds by its line. */}
+            {!past && <button type="button" class="cf-secondary" onClick={onClose}>{t("close")}</button>}
             <button type="button" class="cf-link" onClick={onHelp}>{t("agentHelpLink")}</button>
           </div>
         </div>

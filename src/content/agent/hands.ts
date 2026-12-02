@@ -735,6 +735,11 @@ function groupHeadingIn(box: Element, control: Element): boolean {
   return false
 }
 
+/** A block whose words are only the control's own, or a price, a duration and marks: it names nothing yet. */
+function nameless(box: Element): boolean {
+  return !/\p{L}{2,}/u.test(rowTextOf(box).replace(PRICE_IN, " ").replace(DURATION_IN, " "))
+}
+
 /** Decision 35: a control's row — the widest block around it that still holds no other control of its kind, at most one
  *  price and one duration, and no group's heading; its words only. "" when no such block exists (the control's own words
  *  when they are a row's: a price or a duration in them). */
@@ -746,7 +751,10 @@ export function rowOfControl(control: Element): string {
     if (text.length > 400) break
     if (sameKindIn(up, control)) break
     if ((text.match(PRICE_IN) ?? []).length > 1 || (text.match(DURATION_IN) ?? []).length > 1) break
-    if (groupHeadingIn(up, control)) break
+    // (The 116 review, a barber's «Select services»: the press is a price box «€20» inside the card «Men's Haircut · 30min»
+    // whose title is a heading in the card's own header block. While the row so far holds no words but the control's —
+    // a price, a duration, a mark — a heading in the next box is that card's title, not a group's over several rows.)
+    if (groupHeadingIn(up, control) && !nameless(row ?? control)) break
     row = up
   }
   if (row) return rowTextOf(row).slice(0, 160)

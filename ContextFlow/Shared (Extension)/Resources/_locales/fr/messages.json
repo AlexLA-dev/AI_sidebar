@@ -3590,6 +3590,33 @@
  "agentPlanNow": {
   "message": "Maintenant"
  },
+ "agentRunWhen": {
+  "message": "Lancer l’agent"
+ },
+ "agentRunLater": {
+  "message": "Plus tard, avec un rappel"
+ },
+ "agentStartNow": {
+  "message": "Lancer maintenant"
+ },
+ "agentStepsCount_one": {
+  "message": "{0} étape"
+ },
+ "agentStepsCount_two": {
+  "message": "{0} étapes"
+ },
+ "agentStepsCount_few": {
+  "message": "{0} étapes"
+ },
+ "agentStepsCount_many": {
+  "message": "{0} d’étapes"
+ },
+ "agentStepsCount_other": {
+  "message": "{0} étapes"
+ },
+ "agentSelectionContext": {
+  "message": "Sélectionné sur la page : « {0} »"
+ },
  "agentPermPersonal": {
   "message": "Saisir vos infos de la demande : {0}"
  },

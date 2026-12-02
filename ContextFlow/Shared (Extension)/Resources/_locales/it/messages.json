@@ -3590,6 +3590,33 @@
  "agentPlanNow": {
   "message": "Ora"
  },
+ "agentRunWhen": {
+  "message": "Avvia l’agente"
+ },
+ "agentRunLater": {
+  "message": "Più tardi, con un promemoria"
+ },
+ "agentStartNow": {
+  "message": "Avvia ora"
+ },
+ "agentStepsCount_one": {
+  "message": "{0} passo"
+ },
+ "agentStepsCount_two": {
+  "message": "{0} passi"
+ },
+ "agentStepsCount_few": {
+  "message": "{0} passi"
+ },
+ "agentStepsCount_many": {
+  "message": "{0} di passi"
+ },
+ "agentStepsCount_other": {
+  "message": "{0} passi"
+ },
+ "agentSelectionContext": {
+  "message": "Selezionato nella pagina: «{0}»"
+ },
  "agentPermPersonal": {
   "message": "Inserire i suoi dati dalla richiesta: {0}"
  },

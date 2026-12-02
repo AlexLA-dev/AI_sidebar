@@ -3590,6 +3590,33 @@
  "agentPlanNow": {
   "message": "지금"
  },
+ "agentRunWhen": {
+  "message": "에이전트 시작"
+ },
+ "agentRunLater": {
+  "message": "나중에 (알림으로 알려 드려요)"
+ },
+ "agentStartNow": {
+  "message": "지금 시작"
+ },
+ "agentStepsCount_one": {
+  "message": "{0}단계"
+ },
+ "agentStepsCount_two": {
+  "message": "{0}단계"
+ },
+ "agentStepsCount_few": {
+  "message": "{0}단계"
+ },
+ "agentStepsCount_many": {
+  "message": "{0}단계"
+ },
+ "agentStepsCount_other": {
+  "message": "{0}단계"
+ },
+ "agentSelectionContext": {
+  "message": "페이지에서 선택한 텍스트: “{0}”"
+ },
  "agentPermPersonal": {
   "message": "요청에 있는 정보 입력: {0}"
  },

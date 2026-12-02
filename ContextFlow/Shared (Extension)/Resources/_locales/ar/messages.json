@@ -3590,6 +3590,33 @@
  "agentPlanNow": {
   "message": "الآن"
  },
+ "agentRunWhen": {
+  "message": "تشغيل الوكيل"
+ },
+ "agentRunLater": {
+  "message": "لاحقًا، مع تذكير"
+ },
+ "agentStartNow": {
+  "message": "ابدأ الآن"
+ },
+ "agentStepsCount_one": {
+  "message": "خطوة واحدة"
+ },
+ "agentStepsCount_two": {
+  "message": "خطوتان"
+ },
+ "agentStepsCount_few": {
+  "message": "{0} خطوات"
+ },
+ "agentStepsCount_many": {
+  "message": "{0} خطوة"
+ },
+ "agentStepsCount_other": {
+  "message": "{0} خطوة"
+ },
+ "agentSelectionContext": {
+  "message": "المحدد في الصفحة: «{0}»"
+ },
  "agentPermPersonal": {
   "message": "كتابة بياناتك من الطلب: {0}"
  },

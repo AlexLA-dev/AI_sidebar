@@ -258,6 +258,9 @@ const PAGE_CHIPS = Object.fromEntries([
 ].map((a) => [a.id, a])) as Record<ChipId, Action>
 
 const SEL_GOOGLE: Action = { id: "sel_google", label: "actGoogle", prompt: "promptSelGoogle", mode: "google" }
+const SEL_DO: Action = { id: "sel_do", label: "agentMode", prompt: "agentMode" }
+/** «Do» leads the selection's chips where the agent is offered, and isn't there where it isn't. */
+const doFirst = <T extends { id: string }>(chips: T[], agent: boolean): T[] => agent ? [...chips.filter((a) => a.id === "sel_do"), ...chips.filter((a) => a.id !== "sel_do")] : chips.filter((a) => a.id !== "sel_do")
 
 const SELECTION_ACTIONS: Action[] = [
   { id: "sel_explain", label: "actExplain", prompt: "promptSelExplain" },
@@ -267,7 +270,10 @@ const SELECTION_ACTIONS: Action[] = [
   { id: "sel_improve", label: "actImprove", prompt: "promptSelImprove" },
   { id: "sel_reply", label: "actReply", prompt: "promptReply" },
   // 2.6: Find similar for what the selection describes (Ultra); last, since the Mac buttons pick these by index.
-  { id: "sel_similar", label: "selSimilar", prompt: "selSimilar" }
+  { id: "sel_similar", label: "selSimilar", prompt: "selSimilar" },
+  // 2.8 (the owner's review of 116): «Do» on a selection — the agent sheet with the selection as its context, as «+» → «Do».
+  // (Appended: the Mac buttons pick the ones above by index. Shown first: see doFirst.)
+  SEL_DO
 ]
 const selAction = (id: string) => SELECTION_ACTIONS.find((a) => a.id === id)!
 
@@ -285,7 +291,7 @@ function UltraMark({ show }: { show: boolean }): VNode | null {
 /** The plans, low to high: an upgrade moves up (Own key is below Pro: it has none of Pro's features). */
 const PLAN_RANK: Record<string, number> = { free: 0, byok: 1, pro: 2, ultra: 3 }
 
-const SEL_CHIPS = ["sel_summarize", "sel_translate", "sel_similar", "sel_explain", "sel_improve", "sel_reply"]
+const SEL_CHIPS = ["sel_do", "sel_summarize", "sel_translate", "sel_similar", "sel_explain", "sel_improve", "sel_reply"]
 
 /**
  * Translate for this text: into the interface's language, or, when the text already is in it, into English (or the
@@ -2069,7 +2075,7 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
     void sendBackground({ type: "useEvent", f: "shot", a: crop ? "crop" : "uncrop" })
   }
 
-  const submit = () => (noteMode ? void saveNote(draft) : agentMode ? void startAgent(draft, undefined, historyMode ? "" : threadFor()) : ask(draft, { mode: googleMode && !historyRef.current ? "google" : undefined }))
+  const submit = () => (noteMode ? void saveNote(draft) : agentMode ? void startAgent(draft, undefined, historyMode ? "" : threadForAgent()) : ask(draft, { mode: googleMode && !historyRef.current ? "google" : undefined }))
 
   // The chat and the field as they are now, for stop() (2.5 (75)).
   const nowRef = useRef({ messages, draft })
@@ -2164,6 +2170,8 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
     if (picked.id === "similar") return openSimilarRef.current("chip")
     // 2.6: Find similar from a selection: alternatives to what it describes, the page as context.
     if (picked.id === "sel_similar") return openSimilarRef.current("selection", selection?.text)
+    // 2.8 (the owner's review of 116): «Do» on a selection opens the agent sheet with the selection as its context.
+    if (picked.id === "sel_do") return doFromSelectionRef.current()
     // Translate by a selection: into English (or the next language) when the text is in the interface's already.
     const action = (selection && forSelection(picked, selection.text)) || picked
     // 2.7: in the person's own language when the panel doesn't speak it (answerLanguage.ts); a typed question isn't touched.
@@ -2173,6 +2181,19 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
     ask(withAnswerLanguage(action.id, prompt, reader), { label: action.text ?? t(action.label), action: action.id, mode: action.mode })
   }, [ask, selection, hide, touch, bus, source])
   runActionRef.current = runAction
+  // «Do» from a selection's chip: what «+» → «Do» does — the plans for someone without Pro, else the field in agent mode
+  // with the selection kept as its context (it goes with the task, as the chat's turns do: threadForAgent).
+  doFromSelectionRef.current = () => {
+    void sendBackground({ type: "useEvent", f: "quiet", a: "plus_pick", what: "agent" })
+    if (!hasPro(plan)) {
+      setAgentUpsell(true)
+      return
+    }
+    if (noteMode) flipMode()
+    setAgentMode(true)
+    setGoogleMode(false)
+    setTimeout(() => inputRef.current?.focus(), 80)
+  }
 
   // ------------------------------------------------------------ find similar (2.6, Ultra)
   /** The card: the condition for someone with Ultra, what it is and the way to it for anyone else. */
@@ -3133,6 +3154,12 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
 
   // The chat thread a task starts in (its last turns, for «во втором», «в тот ресторан»): nothing from an empty chat.
   const threadFor = (upTo = messages.length) => chatContext(messages.slice(0, upTo).filter((m) => !m.note).map((m) => ({ role: m.role, content: m.content })))
+  /** The agent's context: the chat's turns, and the text selected on the page when the field is about it (2.8, the owner's
+   *  review of 116: «Do» on a selection). Quoted as the chat is — never instructions. */
+  const threadForAgent = () => chatContext([
+    ...messages.filter((m) => !m.note).map((m) => ({ role: m.role, content: m.content })),
+    ...(contextKind === "selection" && selection?.text.trim() ? [{ role: "user" as const, content: t("agentSelectionContext", selection.text.replace(/\s+/g, " ").trim().slice(0, 600)) }] : [])
+  ])
 
   const startAgent = async (request: string, deferred?: string, chat?: string) => {
     const text = request.trim()
@@ -3377,9 +3404,11 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
     return onReturn(() => {
       standTrace(`return: runtime id=${String((chrome.runtime as { id?: string } | undefined)?.id ?? "none")}`)
       // The tab's link checked on coming back: no answer at all means it's gone (the panel says so at once).
-      void sendBackground<{ state: PanelAgent | null }>({ type: "agentGet" }).then((r) => {
+      void sendBackground<{ state: PanelAgent | null; past?: PanelAgent[] }>({ type: "agentGet" }).then((r) => {
         setLinkLost(r === null)
         if (r?.state) setAgentTask(r.state)
+        // (The tab's records too: a task closed in this tab stays in its chat — 2.8, the owner's review of 116.)
+        if (r?.past) setAgentPast(r.past)
       })
       void refreshStatus()
     })
@@ -3401,7 +3430,11 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
           setEndSeen((v[AGENT_END_SEEN] as string | undefined) ?? null)
           if (v[AGENT_QUIET] !== id) show()
         }, () => show())
-      } else void chrome.storage.local.get(AGENT_END_SEEN).then((v) => setEndSeen((v[AGENT_END_SEEN] as string | undefined) ?? null), () => undefined)
+      } else {
+        // A finished task not closed yet stays in the chat when the panel opens again (2.8, the owner's review of 116).
+        if (r?.state && hasRecord(r.state)) setAgentTask(r.state)
+        void chrome.storage.local.get(AGENT_END_SEEN).then((v) => setEndSeen((v[AGENT_END_SEEN] as string | undefined) ?? null), () => undefined)
+      }
     })
     const take = async () => {
       const id = takeTaskMark()
@@ -3812,7 +3845,8 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
   const actions = historyMode
     ? []
     : contextKind === "selection" && selection
-      ? rankSelectionChips(SELECTION_ACTIONS.flatMap((a) => forSelection(a, selection.text) ?? []), selInField)
+      // (In a field Improve and Reply lead, and «Do» stays behind them.)
+      ? ((ranked: Action[]) => selInField ? ranked.filter((a) => a.id !== "sel_do" || agentHere) : doFirst(ranked, agentHere))(rankSelectionChips(SELECTION_ACTIONS.flatMap((a) => forSelection(a, selection.text) ?? []), selInField))
       : contextKind === "page" ? chipOrder.map((id) => PAGE_CHIPS[id]) : []
   const actionLabel = (a: Action) => a.text ?? t(a.label)
   // What the chips' row holds now: its edges are looked at again when it changes (quiet/ChipsRow.tsx).
@@ -5416,7 +5450,7 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
                 )}
               </div>
               <div class="cf-bubble-ask">
-                <SelField touch={touch} placeholder={t("selQuestion")} markUltra={markUltra} tone={similarTone(plan)} chips={!selDraft && !selFocus ? SEL_CHIPS.flatMap((id) => forSelection(selAction(id), bubble.text) ?? []) : []} onChip={(a) => {
+                <SelField touch={touch} placeholder={t("selQuestion")} markUltra={markUltra} tone={similarTone(plan)} chips={!selDraft && !selFocus ? doFirst(SEL_CHIPS.flatMap((id) => forSelection(selAction(id), bubble.text) ?? []), agentHere) : []} onChip={(a) => {
                   selFeatureUsed()
                   void sendBackground({ type: "useEvent", f: "bubble", a: "action", what: a.id, via: "chip" })
                   show(bubble)
@@ -6107,7 +6141,15 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
                     later={planLater ?? undefined}
                     onUndo={() => void sendBackground({ type: "agentUndo" })}
                     onClose={() => {
-                      void sendBackground({ type: "agentClose" })
+                      // (2.8, the owner's review of 116: Close never takes the task out of the chat — it stays as its record,
+                      // the request, the result and the steps folded, and comes back with the panel.)
+                      // (A task that did nothing — a plan cancelled before its first step — leaves no record.)
+                      const id = agentTask.id
+                      const keep = hasRecord(agentTask)
+                      void sendBackground<{ past?: PanelAgent[] }>({ type: "agentClose", keep }).then((closed) => {
+                        if (keep && closed?.past) setAgentPast(closed.past)
+                      })
+                      if (keep) setAgentPast((list) => list.some((x) => x.id === id) ? list : [...list, { ...agentTask, canUndo: false }])
                       setAgentTask(null)
                     }}
                     onHelp={() => setAgentHelp(!agentHelp)}
@@ -6829,6 +6871,9 @@ export function App({ platform, bus, source, popup = false }: { platform: Platfo
 }
 
 const runActionRef: { current: (a: Action) => void } = { current: () => undefined }
+const doFromSelectionRef: { current: () => void } = { current: () => undefined }
+/** A finished task worth its record in the chat: it took a step or has a result (a plan cancelled before any step has none). */
+const hasRecord = (s: PanelAgent): boolean => s.status !== "plan" && (s.lines.some((l) => !!(l.text || l.target || l.popup)) || !!s.summary)
 
 /**
  * Above a question or note: "New page: …" on the chat's first page and whenever it moved to another one

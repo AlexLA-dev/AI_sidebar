@@ -3590,6 +3590,33 @@
  "agentPlanNow": {
   "message": "Agora"
  },
+ "agentRunWhen": {
+  "message": "Iniciar o agente"
+ },
+ "agentRunLater": {
+  "message": "Depois, com um lembrete"
+ },
+ "agentStartNow": {
+  "message": "Iniciar agora"
+ },
+ "agentStepsCount_one": {
+  "message": "{0} passo"
+ },
+ "agentStepsCount_two": {
+  "message": "{0} passos"
+ },
+ "agentStepsCount_few": {
+  "message": "{0} passos"
+ },
+ "agentStepsCount_many": {
+  "message": "{0} de passos"
+ },
+ "agentStepsCount_other": {
+  "message": "{0} passos"
+ },
+ "agentSelectionContext": {
+  "message": "Selecionado na página: “{0}”"
+ },
  "agentPermPersonal": {
   "message": "Digitar seus dados do pedido: {0}"
  },
