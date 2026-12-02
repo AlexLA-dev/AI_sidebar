@@ -147,17 +147,17 @@ test("one card, then alone: allowed steps go without a question; paying still st
 test("unticked in the plan: that step asks; a plan that needs nothing starts at once", async () => {
   const x = io([
     { ok: true, plan: RAW, token: "t" },
-    // (The page's Name and Phone, which the request gives, are still empty: decision 13c sends the press back once per
-    // field, so the third press is the one that asks.)
-    step({ tool: "click", id: "5" }, "confirm", "submit"),
-    step({ tool: "click", id: "5" }, "confirm", "submit"),
+    // (The page's Name and Phone, which the request gives, are typed first: decision 58 (d) sends every press back while
+    // they're empty, so the press after them is the one that asks.)
+    step({ tool: "type", id: "1", text: "Anna Petrova" }, "confirm", "personal"),
+    step({ tool: "type", id: "2", text: "+44 20 7946 0000" }, "confirm", "personal"),
     step({ tool: "click", id: "5" }, "confirm", "submit")
   ])
   let s = await drive(newState("t2", ctx.request, "en", BOOK.url), x)
   const press = s.plan!.perms.find((p) => p.label === "Book a table")!
   s = await approvePlan(s, x, { answers: [""], off: [press.id] })
   assert.equal(s.status, "confirm")
-  assert.deepEqual(x.acted, [])
+  assert.deepEqual((x.acted as ToolCall[]).map((c) => c.id), ["1", "2"], "the details by the plan, the unticked press not")
 
   const y = io([{ ok: true, plan: { steps: ["Reading the specs"], questions: [], risky: [], prices: [] }, token: "t" }, step({ tool: "extract" }, "free", "read")])
   const s2 = await drive(newState("t3", "How much do they weigh?", "en", BOOK.url), y)
@@ -166,9 +166,12 @@ test("unticked in the plan: that step asks; a plan that needs nothing starts at 
 })
 
 test("an old server (no plan in its answer): every «Сделать?» asks, as before", async () => {
-  const x = io([{ ok: true, token: "t", call: { tool: "read_page" }, verdict: { cls: "free", reason: "read" } }, step({ tool: "click", id: "5" }, "confirm", "submit"), step({ tool: "click", id: "5" }, "confirm", "submit")])
+  // (The name first: with no plan its typing is a «Сделать?» too — and a press with the given name and phone still empty
+  // is sent back by 58 (d).)
+  const x = io([{ ok: true, token: "t", call: { tool: "read_page" }, verdict: { cls: "free", reason: "read" } }, step({ tool: "type", id: "1", text: "Anna Petrova" }, "confirm", "personal"), step({ tool: "click", id: "5" }, "confirm", "submit")])
   const s = await drive(newState("t4", ctx.request, "en", BOOK.url), x)
   assert.equal(s.status, "confirm")
+  assert.equal(s.pending?.call.id, "1")
   assert.equal(s.plan, undefined)
 })
 

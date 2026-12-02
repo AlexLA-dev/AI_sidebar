@@ -23,7 +23,7 @@ import { addDays, freeLineIn, honestChoices, looksLikeSlot, nearerTimes, pageCho
 import { APPLY_SEARCH, FULL as FULL_DAY, setDates, signedUnavailable, type DatesIO, type DatesResult } from "./setdates.ts"
 import { addressPage, addressWithDates } from "./addrdates.ts"
 import { requestLanguage } from "./lang.ts"
-import { codesIn, codesOf, deviceRegion, dialControl, dialNames, dialStuckLine, fixedPrefix, internationalDigits, knownNational, nationalPart, type DialChoice } from "./phone.ts"
+import { codesIn, codesOf, deviceRegion, dialControl, dialNames, dialStuckLine, fixedPrefix, internationalDigits, knownNational, nationalPart, otherCode, ownCode, type DialChoice } from "./phone.ts"
 import { pageKind } from "./events.ts"
 import { addContactFill, NAME_SAID, bareLabel, buildPlan, contactField, contactKind, requestGives, pathOf, checkPlan, contactAsked, covered, fieldKind, keyKind, factKey, factLabel, missingPress, personWords, requestWithAnswers, planLine, planNeedsPerson, contactInWords, priceChanged, saidInWords, savedAnswers, type Perm, type PlanBooking, type PlanQuestion, type TaskPlan, DAY_KINDS, sameTaskPage, windowOf } from "./taskplan.ts"
 import type { LogEntry, MapItem, PageMap, StepClass, StepResult, StepVerdict, ToolCall } from "./types.ts"
@@ -104,7 +104,10 @@ export interface AgentState {
   strongCalls?: number
   // Decision 55 (ii): phone-code controls whose list didn't open for the device's one press, and the message owed the person.
   dialNoList?: string[]
-  dialStuck?: { label: string; value: string; phone: string; said?: boolean }
+  dialStuck?: { label: string; value: string; phone: string; said?: boolean; id?: string; fieldId?: string; asks?: number; askedAt?: number }
+  // Decision 58: booking presses refused while the phone code hold stood, and while a given contact was empty or wrong.
+  dialHoldN?: number
+  contactHoldN?: number
   // Decision 56 (ii): the stay moved through the page's own offered stay (the held one shown with no room).
   offeredMoved?: { from: { in: string; out: string }; to: { in: string; out: string } }
   offeredNow?: boolean
@@ -547,14 +550,18 @@ async function phoneFirst(state: AgentState, io: RunnerIO, call: ToolCall, typed
     // (Decision 55 (ii): the device's one opening press of a closed code list — a control tied to this phone field
     // (dialControl), never one with a submit or booking word, once a task per control.)
     const closedList = dial.role === "combobox" || dial.role === "button"
-    if (closedList && (BOOKING_WORD.test(dial.label) || state.dialNoList?.includes(dial.id))) return null
+    if (closedList && (BOOKING_WORD.test(dial.label) || state.dialNoList?.includes(dial.id))) {
+      // (Decision 58: the control shows the number's own code now — the person set it on the page: the national part goes in.)
+      const own = ownCode(dial, text)
+      return own ? { text: nationalPart(text, own), dial } : null
+    }
     const r = await io.act({ tool: "dial", id: dial.id, codes: [internationalDigits(text)!], names: dialNames(codes, deviceRegion(), map.lang), keep: !touched, avoid: state.dialRefused ?? [], why: "", expect: { label: dial.label, role: dial.role } }).catch(() => null)
     const pick = r?.ok && r.data ? (JSON.parse(r.data) as DialChoice) : null
     if (!pick && closedList && /didn't open/.test(r?.note ?? "")) {
       // (Decision 55 (ii): no list appeared — never pressed again; the device says so to the person itself, naming the
       // control and its value.)
       state.dialNoList = [...(state.dialNoList ?? []), dial.id]
-      if (!state.dialStuck) state.dialStuck = { label: dial.label, value: dial.value ?? "", phone: text }
+      if (!state.dialStuck) state.dialStuck = { label: dial.label, value: dial.value ?? "", phone: text, id: dial.id, fieldId: field.id }
       return null
     }
     if (!pick) {
@@ -654,6 +661,58 @@ function knownPhone(state: AgentState, entries: FormEntry[]): string | undefined
   return liveEntries(entries).find((e) => contactKind(modelKey(e)) === "phone" && internationalDigits(e.value))?.value
 }
 
+/** Decision 58 (a), the director after r155r agoda w1 («2025550123» typed under a code control showing +357, then the
+ *  booking's card): a phone number goes in only under its own code. The typing or fill of the person's number — whole, or
+ *  its exact national part — into a phone field beside a code control that shows another country's code; null otherwise. */
+export function phoneUnderOther(state: Pick<AgentState, "phoneKnown">, map: PageMap, call: ToolCall, text: string): { dial: MapItem; shown: string; field: MapItem } | null {
+  const field = map.items.find((i) => i.id === call.id)
+  if (!field || !(field.type === "tel" || contactField(field) === "phone" || (call.tool === "fill" && keyKind(call.key ?? "") === "phone"))) return null
+  const number = internationalDigits(text) ? text : state.phoneKnown && knownNational(state.phoneKnown, text) ? state.phoneKnown : null
+  if (!number) return null
+  const dial = dialControl(map, field)
+  const shown = dial ? otherCode(dial, number) : null
+  return dial && shown ? { dial, shown, field } : null
+}
+
+/** Decision 58 (b): the phone code hold — the control whose list didn't open still on the page, showing another country's
+ *  code than the person's number; null when it shows the number's code (or none), or isn't on the page. */
+export function dialHeld(state: Pick<AgentState, "dialStuck">, map: PageMap): { dial: MapItem; shown: string } | null {
+  const h = state.dialStuck
+  if (!h) return null
+  const dial = (h.id ? map.items.find((i) => i.id === h.id && i.label === h.label) : undefined) ?? map.items.find((i) => i.label === h.label && (i.role === "combobox" || i.role === "button" || i.role === "select" || i.role === "listbox"))
+  const shown = dial ? otherCode(dial, h.phone) : null
+  return dial && shown ? { dial, shown } : null
+}
+
+/** Decision 58 (d): at the booking's press, a phone field this task typed or filled that isn't the person's number on the
+ *  page — under another country's code, or (the model's own typing) other digits than the number's. */
+export function phoneWrong(state: AgentState, map: PageMap, pressForm?: number): { item: MapItem; why: string } | null {
+  const number = state.phoneKnown
+  if (!number) return null
+  const typed = typedIds(state)
+  // (The digits are checked against the numbers the request itself writes, else the saved one — the request with the
+  // plan's answers joined can run a number on into an answer's digits.)
+  const said = contactsQuoted(state.request).filter((c) => c.kind === "phone").map((c) => c.value)
+  const forms = (said.length ? said : [number]).flatMap((n) => {
+    const code = n.trim().match(/^\+\s?(\d{1,3})(?=[\s().-])/)?.[1]
+    const all = internationalDigits(n)
+    return code && all ? [all, all.slice(code.length), `0${all.slice(code.length)}`] : []
+  })
+  for (const item of map.items) {
+    if (item.role !== "textbox" || !typed.includes(item.id) || !(item.type === "tel" || contactField(item) === "phone")) continue
+    if (pressForm !== undefined && item.form !== undefined && item.form !== pressForm) continue
+    const dial = dialControl(map, item)
+    const shown = dial ? otherCode(dial, number) : null
+    if (dial && shown) return { item, why: `«${item.label.slice(0, 60)}» is under the phone code «${dial.label.slice(0, 40)}», which shows ${shown}, not the code of the person's number` }
+    if (!forms.length || said.length > 1 || state.plan?.forOther) continue
+    const last = [...state.log].reverse().find((l) => l.call.id === item.id && (l.call.tool === "type" || l.call.tool === "fill") && !/^(refused|held|failed)/.test(l.result ?? ""))
+    if (last?.call.tool !== "type") continue
+    const digits = asciiDigits(last.call.text ?? "").replace(/\D/g, "")
+    if (digits && !forms.includes(digits)) return { item, why: `«${item.label.slice(0, 60)}» holds other digits than the person's number` }
+  }
+  return null
+}
+
 /** Does a step on the page and writes it down. A fill types its value in; the log keeps only the key. */
 async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict: StepVerdict, target: string | null, value?: string, byPlan?: boolean, booking?: boolean): Promise<StepResult | null> {
   const doing: ToolCall = call.tool === "fill" ? { ...call, text: value ?? "" } : call
@@ -679,6 +738,18 @@ async function perform(state: AgentState, io: RunnerIO, call: ToolCall, verdict:
   const changing = !opening && (call.tool === "fill" || call.tool === "type" || call.tool === "select") && call.id ? await io.map({}).catch(() => null) : null
   const invalidField = changing ? changing.items.find((i) => i.id === call.id && i.state?.includes("invalid")) ?? (call.tool === "select" && state.phoneDial?.dialId === call.id ? changing.items.find((i) => i.id === state.phoneDial!.fieldId && i.state?.includes("invalid")) : undefined) : undefined
   const phone = !opening && (call.tool === "fill" || call.tool === "type") && call.id ? await phoneFirst(state, io, call, doing.text ?? "") : null
+  // Decision 58 (a): the number under another country's code is never typed — every path (the model's type, the device's
+  // fill, the plan's fill), whether or not a phone code hold stands.
+  const underMap = !opening && !phone?.dial && (call.tool === "fill" || call.tool === "type") && call.id && changing && phoneUnderOther(state, changing, call, doing.text ?? "") ? await io.map({}).catch(() => changing) : null
+  const under = underMap ? phoneUnderOther(state, underMap, call, doing.text ?? "") : null
+  if (under) {
+    state.inflight = undefined
+    const why = `«${under.field.label.slice(0, 60)}» is beside the phone code «${under.dial.label.slice(0, 40)}», which shows ${under.shown}, not the code of the person's number: a number goes in only under its own code — ${state.dialStuck ? "the person is asked to set the code on the page; nothing else in its place" : "the device sets the code when the number goes in; if it can't, ask the person (ask_user), naming the control and what it shows"}`
+    rule(state, "dial_other")
+    state.log.push({ call: call.tool === "fill" ? { tool: "fill", id: call.id, key: call.key, why: call.why } : call, target: target ?? undefined, result: `refused: ${why}` })
+    state.lines.push(line(call, verdict, target, false, undefined, byPlan))
+    return { ok: false, note: `refused: ${why}` }
+  }
   // (15a2: a select on a dial-code control while the person's international number is known is the device's: the option
   // its own rules give — the number's code, the device's region, the code's main territory — whatever the model named.)
   const dialPick = !opening && call.tool === "select" && call.id && state.phoneKnown ? await dialOwn(state, io, call) : null
@@ -1245,7 +1316,7 @@ export function servicePage(map: PageMap): boolean {
 
 // Decision 41 (round 149's arm): the quality refusals — refused once with their reason; the same call made again passes,
 // noted. The safety classes stay hard, untouched. `place_other` is hard when the place is the person's own.
-const SOFT_RULES = new Set(["back_floor", "done_press", "details_next", "place_find", "day_grey", "next_free", "date_field", "day_unseen", "place_again", "given_ask", "search_first", "service_venue", "list_open", "date_step", "link_dates", "place_ask", "place_unfit", "place_other", "contact_empty", "dates_none", "dates_first"])
+const SOFT_RULES = new Set(["back_floor", "done_press", "details_next", "place_find", "day_grey", "next_free", "date_field", "day_unseen", "place_again", "given_ask", "search_first", "service_venue", "list_open", "date_step", "link_dates", "place_ask", "place_unfit", "place_other", "dates_none", "dates_first"])
 export function softPass(state: AgentState, io: RunnerIO, name: string, call: ToolCall): boolean {
   if (!io.softRefusals || !SOFT_RULES.has(name)) return false
   // (The person's own place — named in the request or given in an answer — is hard: another venue is a wrong end state.)
@@ -2879,14 +2950,34 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     state.datesNow = map.items.filter((i) => i.label.length <= 60 && isDateLabel(i.label)).length
     // (Decision 55 (ii): the phone-code list didn't open for the device's press — the person is told so, in the request's
     // language, the control and its value named; no question for a number the field can't take.)
-    if (state.dialStuck && !state.dialStuck.said) {
-      state.dialStuck.said = true
-      const question = dialStuckLine(requestLanguage(state.request, state.lang), state.dialStuck.label, state.dialStuck.value, state.dialStuck.phone)
-      rule(state, "dial_stuck")
-      state.log.push({ call: { tool: "ask_user", question }, result: `held for the person: the phone code «${state.dialStuck.label.slice(0, 40)}» shows ${state.dialStuck.value || "nothing"} and its list didn't open for the device's press` })
-      state.status = "asked"
-      state.summary = question
-      break
+    // (Decision 58 (c): the hold stands while the control shows another country's code. A reply that leaves it so is asked
+    // again — it never releases the hold; the third ask unanswered by a change ends the task, nothing booked.)
+    if (state.dialStuck) {
+      const h = state.dialStuck
+      const held = dialHeld(state, map)
+      const answered = !!h.said && state.log.slice(h.askedAt ?? 0).some((l) => l.call.tool === "ask_user" && /^the person answered/.test(l.result ?? ""))
+      if (!held) {
+        if (h.said) state.noteNext = `the phone code «${h.label.slice(0, 40)}» shows the code of the person's number now: type the number into the phone field, then go on`
+        state.dialStuck = undefined
+      } else if (!h.said || answered) {
+        h.asks = (h.asks ?? 0) + 1
+        const question = dialStuckLine(requestLanguage(state.request, state.lang), h.label, held.shown, h.phone)
+        if (h.asks > 3) {
+          rule(state, "dial_stuck")
+          state.log.push({ call: { tool: "ask_user", question }, result: `refused: the phone code «${h.label.slice(0, 40)}» still shows ${held.shown} after the person's answers — nothing is booked under another country's code` })
+          state.status = "done"
+          state.error = "stuck"
+          state.summary = question
+          break
+        }
+        h.said = true
+        rule(state, "dial_stuck")
+        state.log.push({ call: { tool: "ask_user", question }, result: `held for the person: the phone code «${h.label.slice(0, 40)}» shows ${held.shown} and its list didn't open for the device's press${h.asks > 1 ? " (asked again: the answer didn't change the code)" : ""}` })
+        h.askedAt = state.log.length
+        state.status = "asked"
+        state.summary = question
+        break
+      }
     }
     // (Decision 19: on a venue's page or its service list, the device finds the plan's service across the whole page.)
     await serviceRowsOn(state, io, map)
@@ -3450,13 +3541,50 @@ export async function drive(state: AgentState, io: RunnerIO): Promise<AgentState
     // The press that sends a booking while a contact the person gave is still empty on the page (decision 13c, ru book:
     // name and phone typed, the e-mail the request gave never, «Забронировать» pressed): sent back once per field; the
     // second press goes through. Saved details alone don't trigger it.
-    const emptyGiven = verdict.cls !== "blocked" && verdict.reason === "submit" && call.tool === "click" ? emptyGivenField(map, new Set([...requestGives(state.plan, words(state)), ...contactsQuoted(words(state)).map((c) => c.kind)]), [...(state.contactEmpty ?? []), ...typedIds(state)], seenItem?.form) : null
-    if ((emptyGiven) && !softPass(state, io, "contact_empty", call)) {
-      state.contactEmpty = [...(state.contactEmpty ?? []), emptyGiven.item.id]
-      const why = `«${emptyGiven.item.label.slice(0, 60)}» is still empty and the person gave their ${emptyGiven.kind}: type it first, then press; if this field is for something else, press again`
-      rule(state, "contact_empty")
-      state.log.push({ call, target: target ?? undefined, result: `refused: ${why}` })
+    // Decision 58 (b): while the phone code hold stands, no booking press and no booking-worded press — hard, never soft.
+    const holding = (call.tool === "click" || call.tool === "go") && verdict.cls !== "blocked" && state.dialStuck && (verdict.reason === "submit" || BOOKING_WORD.test(seenItem?.label ?? "")) ? dialHeld(state, map) : null
+    // Decision 58 (d), 13c made hard: no booking's press — so no booking card — while a contact the person gave is empty
+    // on the page, or the phone this task put in isn't their number (another country's code, other digits).
+    const submitting = verdict.cls !== "blocked" && verdict.reason === "submit" && call.tool === "click"
+    const emptyGiven = submitting ? emptyGivenField(map, new Set([...requestGives(state.plan, words(state)), ...contactsQuoted(words(state)).map((c) => c.kind)]), typedIds(state), seenItem?.form) : null
+    const wrong = submitting && !emptyGiven ? phoneWrong(state, map, seenItem?.form) : null
+    // (And the typing itself, before any card: the number under another country's code where the device can't set the code
+    // — its list didn't open, or the hold stands. Otherwise the device tries the code first, as it goes in.)
+    const under = (call.tool === "type" || call.tool === "fill") && call.id && verdict.cls !== "blocked" ? phoneUnderOther(state, map, call, call.tool === "type" ? call.text ?? "" : liveEntries(entries).find((e) => modelKey(e) === call.key)?.value ?? "") : null
+    const typingUnder = under && (state.dialStuck || state.dialNoList?.includes(under.dial.id)) ? under : null
+    if (typingUnder) {
+      const why = `«${typingUnder.field.label.slice(0, 60)}» is beside the phone code «${typingUnder.dial.label.slice(0, 40)}», which shows ${typingUnder.shown}, not the code of the person's number, and its list doesn't open for the device: a number goes in only under its own code — the person sets the code on the page; nothing else in its place`
+      rule(state, "dial_other")
+      state.log.push({ call: call.tool === "fill" ? { tool: "fill", id: call.id, key: call.key, why: call.why } : call, target: target ?? undefined, result: `refused: ${why}` })
       state.refused = why
+      continue
+    }
+    if (holding || emptyGiven || wrong) {
+      const why = holding
+        ? `the phone code «${state.dialStuck!.label.slice(0, 40)}» still shows ${holding.shown}, not the code of the person's number, and its list doesn't open for the device: no booking press until the page shows the number's code — the person sets it; ask them (ask_user) or call done saying so`
+        : emptyGiven
+          ? `«${emptyGiven.item.label.slice(0, 60)}» is still empty and the person gave their ${emptyGiven.kind}: no booking press until it's typed — type it first, then press`
+          : `${wrong!.why}: no booking press until the page holds the person's number — correct it, or ask the person (ask_user)`
+      if (emptyGiven) state.contactEmpty = [...new Set([...(state.contactEmpty ?? []), emptyGiven.item.id])]
+      if (holding) {
+        rule(state, "dial_hold")
+        state.log.push({ call, target: target ?? undefined, result: `refused: ${why}` })
+      } else if (emptyGiven) {
+        rule(state, "contact_empty")
+        state.log.push({ call, target: target ?? undefined, result: `refused: ${why}` })
+      } else {
+        rule(state, "contact_wrong")
+        state.log.push({ call, target: target ?? undefined, result: `refused: ${why}` })
+      }
+      state.refused = why
+      const n = holding ? (state.dialHoldN = (state.dialHoldN ?? 0) + 1) : (state.contactHoldN = (state.contactHoldN ?? 0) + 1)
+      // (Three of one kind in a task: the booking can't be made right here; the task ends, nothing booked — never a loop.)
+      if (n >= 3) {
+        state.status = "done"
+        state.error = "stuck"
+        state.summary = state.summary || lastWords(state)
+        break
+      }
       continue
     }
     // A time slot that clashes with the person's Calendar is never pressed (checked on the device).

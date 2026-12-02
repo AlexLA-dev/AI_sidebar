@@ -219,6 +219,28 @@ export function dialNames(codes: string[], region: string, lang: string): string
 }
 
 /** The calling codes a number may start with, longest first (1 to 3 digits). */
+/** Decision 58 (the director after r155r agoda w1: «2025550123» typed under a code control showing +357): the calling codes
+ *  a dial control shows now — its value, else (a button or combobox showing its choice as its name) its label. */
+export function shownCodes(dial: MapItem): string[] {
+  const v = codesIn(dial.value ?? "")
+  return v.length ? v : dial.role === "button" || dial.role === "combobox" ? codesIn(dial.label) : []
+}
+
+/** Decision 58: the code a dial control shows when it isn't the number's own («+357» for «+1 202 555 0123»); null when it
+ *  shows no code, or one of the number's. */
+export function otherCode(dial: MapItem, number: string): string | null {
+  const shown = shownCodes(dial)
+  const mine = codesOf(number)
+  if (!shown.length || !mine.length) return null
+  return shown.some((c) => mine.includes(c)) ? null : `+${shown[0]}`
+}
+
+/** Decision 58: the number's code the control shows, when it shows one of them. */
+export function ownCode(dial: MapItem, number: string): string | null {
+  const mine = codesOf(number)
+  return shownCodes(dial).find((c) => mine.includes(c)) ?? null
+}
+
 export function codesOf(value: string): string[] {
   const d = internationalDigits(value)
   return d ? [d.slice(0, 3), d.slice(0, 2), d.slice(0, 1)] : []

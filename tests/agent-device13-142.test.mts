@@ -137,13 +137,15 @@ const RU_FORM = page([
   { id: "3", role: "textbox", label: "Электронная почта", type: "email", lock: "personal", state: ["empty"] }, { id: "4", role: "button", label: "Забронировать" }
 ] as PageMap["items"], { lang: "ru", forms: [{ n: 1, fillable: true }] as PageMap["forms"] })
 
-test("13c: «Забронировать» with the e-mail the request gave still empty is sent back once; the second press goes on", async () => {
+// (Decision 58 (d), the director after r155r agoda w1: 13c made hard — no booking card while a contact the person gave is
+// empty; the second press is sent back too, and the third ends the task, nothing booked.)
+test("13c, made hard by 58 (d): «Забронировать» with the e-mail the request gave still empty is sent back every time — no card", async () => {
   const press = { tool: "click", id: "4" }
   const { st } = await run([RU_FORM], [press, press], "Забронируй столик на 4 на 5 декабря 19:30. Имя Анна Петрова, телефон +7 495 123-45-67, почта anna@example.com.", { cls: "confirm", reason: "submit" })
   const refused = st.log.filter((l) => /^refused: «Электронная почта» is still empty and the person gave their email/.test(l.result ?? ""))
-  assert.equal(refused.length, 1)
-  assert.equal(st.ruleCounts?.contact_empty, 1)
-  assert.ok(st.pending || st.status === "confirm" || st.log.length > 1, "the second press went on to its own class (a card)")
+  assert.equal(refused.length, 2)
+  assert.equal(st.ruleCounts?.contact_empty, 2)
+  assert.notEqual(st.status, "confirm", "no booking card with the e-mail empty")
 })
 
 test("13c: saved details alone, or a contact the person didn't give, never trigger it", async () => {
@@ -171,7 +173,7 @@ test("13c follow-up 1: only the pressed control's own form — a newsletter's em
   // The ru book case, its fields and press in one form: still sent back once.
   const ruOne = { ...RU_FORM, items: RU_FORM.items.map((i) => ({ ...i, form: 1 })) }
   const r = await run([ruOne], [{ tool: "click", id: "4" }, { tool: "click", id: "4" }], "Забронируй столик на 4 на 5 декабря 19:30. Имя Анна Петрова, телефон +7 495 123-45-67, почта anna@example.com.", { cls: "confirm", reason: "submit" })
-  assert.equal(r.st.ruleCounts?.contact_empty, 1)
+  assert.equal(r.st.ruleCounts?.contact_empty, 2, "sent back every time (58 (d))")
   // A formless page: as now.
   assert.equal(emptyGivenField(FORM, given(["phone"]), [], 1)?.item.id, "2")
 })
