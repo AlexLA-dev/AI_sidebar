@@ -641,6 +641,7 @@ const act: typeof chat = (async (req: Request, context: Parameters<typeof chat>[
   if (!serverConfig.agent.enabled || process.env.PREVIEW_ACT !== "1") return realAct(req, context)
   const body = JSON.parse((await req.text()) || "{}") as Record<string, any>
   const task = body.task ?? {}
+  if (process.env.STORE_ACT === "1") return storeAct(body, task)
   // The plan step: no plan (every «Сделать?» asks), the task counted.
   if (task.phase === "plan") return Response.json({ ok: true, token: "stand", left: 4 })
   await new Promise((r) => setTimeout(r, ACT_STEP_MS))
@@ -652,6 +653,52 @@ const act: typeof chat = (async (req: Request, context: Parameters<typeof chat>[
   actTyped.set(task.id, n + 1)
   return Response.json({ ok: true, token: "stand", left: 4, call: { tool: "type", id: field.id, text: `Test ${n + 1}`, why: `«${field.label}»` }, verdict: { cls: "free", reason: "type" } })
 }) as typeof chat
+// 2.8 store captures (STORE_ACT=1): the agent on booking(.html|-ru.html), scripted. The plan step gives a plan in the
+// panel's language (agent-store.json: four lines, the seating question, «Confirm booking» as the one step that books);
+// the steps then choose the day, the time, the guests and the terrace, press confirm (a booking: «confirm», which the
+// plan's tick allows) and end with the result. Each step waits STORE_STEP_MS, like a quick model.
+const AGENT_STORE: Record<string, Record<string, any>> = JSON.parse(readFileSync(new URL("./agent-store.json", import.meta.url), "utf8"))
+const STORE_STEP_MS = Number(process.env.STORE_STEP_MS ?? 900)
+const storeLang = (lang: string): Record<string, any> => {
+  const l = String(lang || process.env.STAND_LANG || "en").replace("-", "_")
+  const alias: Record<string, string> = { zh_Hant: "zh_TW", zh_Hans: "zh_CN", zh: "zh_TW", pt: "pt_BR" }
+  return AGENT_STORE[l] ?? AGENT_STORE[alias[l] ?? ""] ?? AGENT_STORE[l.split("_")[0]] ?? AGENT_STORE.en
+}
+async function storeAct(body: Record<string, any>, task: Record<string, any>): Promise<Response> {
+  const T = storeLang(String(task.lang ?? ""))
+  const items = (body.map?.items ?? []) as Array<{ id: string; role: string; label: string; value?: string }>
+  const find = (labels: string[], roles?: string[]) => items.find((i) => labels.some((l) => (i.label ?? "").trim().toLowerCase() === l.toLowerCase()) && (!roles || roles.includes(i.role)))
+    ?? items.find((i) => labels.some((l) => (i.label ?? "").toLowerCase().includes(l.toLowerCase())) && (!roles || roles.includes(i.role)))
+  const ru = /[а-яё]/i.test(items.map((i) => i.label).join(" "))
+  const confirm = find(ru ? ["Подтвердить бронь"] : ["Confirm booking"], ["button"])
+  if (task.phase === "plan") {
+    return Response.json({ ok: true, token: "stand", left: 4, plan: {
+      label: T.label, steps: T.steps, questions: [{ q: T.q, options: T.options, fact: "", pick: "" }],
+      risky: confirm ? [{ tool: "click", id: confirm.id, text: confirm.label, key: "" }] : [], prices: []
+    } })
+  }
+  await new Promise((r) => setTimeout(r, STORE_STEP_MS))
+  const n = actTyped.get(task.id) ?? 0
+  actTyped.set(task.id, n + 1)
+  const say = (call: Record<string, unknown>, cls = "free", reason = "click") => Response.json({ ok: true, token: "stand", left: 4, call, verdict: { cls, reason } })
+  const pick = (labels: string[], roles = ["button"]) => find(labels, roles)
+  const plan = [
+    () => pick(ru ? ["Пт 12"] : ["Fri 12"]),
+    () => pick(["20:00"]),
+    () => pick(ru ? ["Гостей"] : ["Guests"], ["combobox", "listbox", "select", "popupbutton"]),
+    () => pick(ru ? ["На террасе"] : ["Terrace"]),
+    () => confirm
+  ]
+  if (n < plan.length) {
+    const it = plan[n]()
+    if (it) {
+      if (n === 2) return say({ tool: "select", id: it.id, option: "2", why: it.label }, "free", "select")
+      if (n === 4) return say({ tool: "click", id: it.id, why: it.label }, "confirm", "submit")
+      return say({ tool: "click", id: it.id, why: it.label })
+    }
+  }
+  return say({ tool: "done", summary: T.summary }, "free", "done")
+}
 const STATUS_DELAY_MS = Number(process.env.STATUS_DELAY_MS ?? 0)
 const statusLate: typeof chat = (async (req: Request, context: Parameters<typeof chat>[1]) => {
   if (STATUS_DELAY_MS) await new Promise((r) => setTimeout(r, STATUS_DELAY_MS))
@@ -740,6 +787,9 @@ const pages: Record<string, string> = {
   "/es-guide": "es-guide.html",
   // The same guide in English, for a Spanish interface (its translation is the Spanish original).
   "/en-guide": "en-guide.html",
+  // 2.8 store captures: a restaurant's booking page, the agent's scene (STORE_ACT=1).
+  "/booking": "booking.html",
+  "/booking-ru": "booking-ru.html",
   // A site that switches sections without loading a page (the owner, 2.5 (78): LinkedIn's feed → post → messages).
   "/spa/messaging": "spa.html",
   "/spa/feed": "spa.html",

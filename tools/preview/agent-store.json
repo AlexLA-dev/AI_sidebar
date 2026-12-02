@@ -1,0 +1,243 @@
+{
+  "_": "2.8 store captures (STORE_ACT=1): the agent's plan, question and result on booking(.html|-ru.html), per panel language. The page's own words (days, buttons) are its, English except for ru.",
+  "en": {
+    "request": "Book a table for two on Friday at 8 pm",
+    "label": "table booking",
+    "steps": [
+      "Choose Friday the 12th",
+      "Pick the 20:00 slot",
+      "Two guests, seated where you choose",
+      "Check everything, then confirm the booking"
+    ],
+    "q": "Inside or on the terrace?",
+    "options": [
+      "Inside",
+      "Terrace"
+    ],
+    "summary": "Your table is booked: Friday the 12th at 20:00, 2 guests, on the terrace. Free cancellation up to 2 hours before."
+  },
+  "ru": {
+    "request": "Забронируй столик на двоих в пятницу на 20:00",
+    "label": "бронирование столика",
+    "steps": [
+      "Выбрать пятницу, 12-е",
+      "Взять время 20:00",
+      "Двое гостей, место — как вы выберете",
+      "Проверить всё и подтвердить бронь"
+    ],
+    "q": "В зале или на террасе?",
+    "options": [
+      "В зале",
+      "На террасе"
+    ],
+    "summary": "Столик забронирован: пятница, 12-е, 20:00, 2 гостя, на террасе. Отменить бесплатно можно за 2 часа."
+  },
+  "de": {
+    "request": "Reserviere einen Tisch für zwei am Freitag um 20 Uhr",
+    "label": "Tischreservierung",
+    "steps": [
+      "Freitag, den 12., wählen",
+      "Uhrzeit 20:00 nehmen",
+      "Zwei Gäste, Platz nach deiner Wahl",
+      "Alles prüfen, dann die Reservierung bestätigen"
+    ],
+    "q": "Drinnen oder auf der Terrasse?",
+    "options": [
+      "Drinnen",
+      "Auf der Terrasse"
+    ],
+    "summary": "Dein Tisch ist reserviert: Freitag, der 12., um 20:00, zwei Personen, auf der Terrasse. Kostenlos stornierbar bis 2 Stunden vorher."
+  },
+  "fr": {
+    "request": "Réserve une table pour deux vendredi à 20h",
+    "label": "réservation de table",
+    "steps": [
+      "Choisir vendredi 12",
+      "Prendre le créneau de 20:00",
+      "Deux personnes, à la place de votre choix",
+      "Tout vérifier, puis confirmer la réservation"
+    ],
+    "q": "En salle ou en terrasse ?",
+    "options": [
+      "En salle",
+      "En terrasse"
+    ],
+    "summary": "Votre table est réservée : vendredi 12 à 20:00, deux personnes, en terrasse. Annulation gratuite jusqu’à 2 heures avant."
+  },
+  "it": {
+    "request": "Prenota un tavolo per due venerdì alle 20",
+    "label": "prenotazione tavolo",
+    "steps": [
+      "Scegliere venerdì 12",
+      "Prendere l’orario delle 20:00",
+      "Due persone, posto a tua scelta",
+      "Controllare tutto, poi confermare la prenotazione"
+    ],
+    "q": "In sala o in terrazza?",
+    "options": [
+      "In sala",
+      "In terrazza"
+    ],
+    "summary": "Il tavolo è prenotato: venerdì 12 alle 20:00, due persone, in terrazza. Cancellazione gratuita fino a 2 ore prima."
+  },
+  "es": {
+    "request": "Reserva una mesa para dos el viernes a las 20:00",
+    "label": "reserva de mesa",
+    "steps": [
+      "Elegir el viernes 12",
+      "Marcar la hora de las 20:00",
+      "Dos personas, en la zona que elijas",
+      "Revisarlo todo y confirmar la reserva"
+    ],
+    "q": "¿Dentro o en terraza?",
+    "options": [
+      "Dentro",
+      "En terraza"
+    ],
+    "summary": "Mesa reservada: viernes 12 a las 20:00, dos personas, en terraza. Cancelación gratuita hasta 2 horas antes."
+  },
+  "pt_BR": {
+    "request": "Reserve uma mesa para dois na sexta-feira às 20:00",
+    "label": "reserva de mesa",
+    "steps": [
+      "Escolher sexta-feira, dia 12",
+      "Selecionar o horário das 20:00",
+      "Duas pessoas, no lugar que você escolher",
+      "Conferir tudo e confirmar a reserva"
+    ],
+    "q": "Dentro ou no terraço?",
+    "options": [
+      "Dentro",
+      "No terraço"
+    ],
+    "summary": "Sua mesa está reservada: sexta-feira, dia 12, às 20:00, duas pessoas, no terraço. Cancelamento grátis até 2 horas antes."
+  },
+  "tr": {
+    "request": "Cuma günü saat 20:00 için iki kişilik masa ayırt",
+    "label": "masa rezervasyonu",
+    "steps": [
+      "Cuma, ayın 12'sini seçmek",
+      "Saati 20:00 olarak ayarlamak",
+      "İki kişi, oturma yeri sizin seçiminize göre",
+      "Her şeyi kontrol edip rezervasyonu onaylamak"
+    ],
+    "q": "İçeride mi, terasta mı?",
+    "options": [
+      "İçeride",
+      "Terasta"
+    ],
+    "summary": "Masanız ayrıldı: Cuma, ayın 12'si, saat 20:00, iki kişi, terasta. 2 saat öncesine kadar ücretsiz iptal edebilirsiniz."
+  },
+  "uk": {
+    "request": "Забронюй столик на двох у п’ятницю на 20:00",
+    "label": "бронювання столика",
+    "steps": [
+      "Вибрати п’ятницю, 12-те",
+      "Поставити час 20:00",
+      "Двоє гостей, місце — на ваш вибір",
+      "Перевірити все й підтвердити бронювання"
+    ],
+    "q": "У залі чи на терасі?",
+    "options": [
+      "У залі",
+      "На терасі"
+    ],
+    "summary": "Столик заброньовано: п’ятниця, 12-те, 20:00, двоє гостей, на терасі. Скасувати безкоштовно можна не пізніше ніж за 2 години."
+  },
+  "vi": {
+    "request": "Đặt bàn cho hai người vào thứ Sáu lúc 20:00",
+    "label": "đặt bàn",
+    "steps": [
+      "Chọn thứ Sáu, ngày 12",
+      "Lấy khung giờ 20:00",
+      "Hai khách, chỗ ngồi theo lựa chọn của bạn",
+      "Kiểm tra mọi thứ rồi xác nhận đặt bàn"
+    ],
+    "q": "Trong nhà hay ngoài hiên?",
+    "options": [
+      "Trong nhà",
+      "Ngoài hiên"
+    ],
+    "summary": "Đã đặt bàn: thứ Sáu, ngày 12, lúc 20:00, hai khách, ngoài hiên. Hủy miễn phí nếu báo trước ít nhất 2 tiếng."
+  },
+  "ar": {
+    "request": "احجز طاولة لشخصين يوم الجمعة الساعة 20:00",
+    "label": "حجز طاولة",
+    "steps": [
+      "اختيار يوم الجمعة 12",
+      "تحديد الساعة 20:00",
+      "شخصان، والمكان حسب اختيارك",
+      "مراجعة كل شيء ثم تأكيد الحجز"
+    ],
+    "q": "في الداخل أم على الشرفة؟",
+    "options": [
+      "في الداخل",
+      "على الشرفة"
+    ],
+    "summary": "تم حجز طاولتك: الجمعة 12، الساعة 20:00، لشخصين، على الشرفة. الإلغاء مجاني حتى ساعتين قبل الموعد."
+  },
+  "ja": {
+    "request": "金曜日の20:00に二人で席を予約して",
+    "label": "席の予約",
+    "steps": [
+      "12日の金曜日を選ぶ",
+      "20:00の枠を選ぶ",
+      "人数は二人、席はご希望の場所に",
+      "すべて確認してから予約を確定する"
+    ],
+    "q": "店内とテラス、どちらにしますか？",
+    "options": [
+      "店内",
+      "テラス"
+    ],
+    "summary": "席を予約しました：12日の金曜日 20:00、2名、テラス席です。2時間前まで無料でキャンセルできます。"
+  },
+  "ko": {
+    "request": "금요일 20:00에 두 명으로 테이블 예약해 줘",
+    "label": "테이블 예약",
+    "steps": [
+      "12일 금요일 선택하기",
+      "20:00 시간대 고르기",
+      "두 명, 자리는 원하시는 곳으로",
+      "모두 확인한 뒤 예약 확정하기"
+    ],
+    "q": "실내와 테라스 중 어디가 좋으세요?",
+    "options": [
+      "실내",
+      "테라스"
+    ],
+    "summary": "테이블을 예약했어요: 12일 금요일 20:00, 2명, 테라스. 2시간 전까지 무료로 취소할 수 있어요."
+  },
+  "zh_CN": {
+    "request": "帮我订一张周五 20:00 的两人桌",
+    "label": "预订餐位",
+    "steps": [
+      "选择 12 日星期五",
+      "选择 20:00 的时段",
+      "两位，座位按你的选择",
+      "全部核对后确认预订"
+    ],
+    "q": "室内还是露台？",
+    "options": [
+      "室内",
+      "露台"
+    ],
+    "summary": "餐位已订好：12 日星期五 20:00，2 位，露台。最晚提前 2 小时可免费取消。"
+  },
+  "zh_TW": {
+    "request": "幫我訂週五 20:00 兩個人的位子",
+    "label": "餐廳訂位",
+    "steps": [
+      "選擇 12 日星期五",
+      "選擇 20:00 的時段",
+      "兩位，座位依你的選擇",
+      "全部確認後完成訂位"
+    ],
+    "q": "室內還是露台？",
+    "options": [
+      "室內",
+      "露台"
+    ],
+    "summary": "訂位完成：12 日星期五 20:00，2 位，露台。最晚在 2 小時前都能免費取消。"
+  }
+}

@@ -80,6 +80,8 @@ const COPY_ALL = {
     v27Spaces: ["Work, home, shopping:", "a space for each"],
     v27Match: "Opens the chat that fits the page",
     cut27: "Cut text lands here too",
+    v28Agent: ["Tell it what to do,", "it books, you confirm"],
+    v28Stops: "Stops before you pay",
     v27Side: "Left or right: drag it there",
     v27Check: ["Check and rewrite", "with the page in mind"],
     v27Underlines: "Pro: underlines as you type",
@@ -181,6 +183,8 @@ const COPY_ALL = {
     v27Spaces: ["Работа, дом, покупки:", "свои пространства"],
     v27Match: "Откроет подходящий чат",
     cut27: "И вырезанное тоже",
+    v28Agent: ["Скажите, что сделать,", "забронирует, вы подтвердите"],
+    v28Stops: "Остановится перед оплатой",
     v27Side: "Слева или справа — перетащите",
     v27Check: ["Проверит и перепишет", "с учётом страницы"],
     v27Underlines: "Pro: подчеркнёт ошибки на ходу",
@@ -260,6 +264,7 @@ const COPY_ALL = {
 // Arabic: the captions and badges read right to left; the device and its Safari stay as drawn.
 const RTL_CSS = lang === "ar" ? ".cap, .pill { direction: rtl; } .pill { padding: 20px 20px 20px 38px; }" : ""
 const HTML_LANG = { zh_TW: "zh-Hant", zh_CN: "zh-Hans", pt_BR: "pt-BR" }[lang] ?? lang
+const BOOKING_HOST = "tabernadolargo.pt"
 const COPY = { ...COPY_ALL.en, ...(COPY_ALL[lang] ?? {}) }
 
 // The day on the iPad's status bar: the captures' page dates show today too.
@@ -459,6 +464,133 @@ const V27 = (k) => {
       callout: { select: [".cf-shot-thumb"], pad: 8, mag: v(1.6, 2, 2.2), maxW: v(900, 1100, 1000) }, pills: pill(COPY.v27Whole, "▣") }
   }
 }
+// 2.8: the agent frame's headline and badge in each language (release28/out/<locale>/scene.json).
+const V28_COPY = {
+ "en": {
+  "v28Agent": [
+   "Tell it what to do,",
+   "it books, you confirm"
+  ],
+  "v28Stops": "Stops before you pay"
+ },
+ "ru": {
+  "v28Agent": [
+   "Скажите, что сделать,",
+   "бронирует он, решаете вы"
+  ],
+  "v28Stops": "Остановится перед оплатой"
+ },
+ "de": {
+  "v28Agent": [
+   "Sag, was zu tun ist,",
+   "es bucht, du bestätigst"
+  ],
+  "v28Stops": "Stoppt vor dem Bezahlen"
+ },
+ "fr": {
+  "v28Agent": [
+   "Dites-lui quoi faire,",
+   "il réserve, vous validez"
+  ],
+  "v28Stops": "S’arrête avant de payer"
+ },
+ "it": {
+  "v28Agent": [
+   "Digli cosa fare,",
+   "prenota, tu confermi"
+  ],
+  "v28Stops": "Si ferma prima di pagare"
+ },
+ "es": {
+  "v28Agent": [
+   "Dile qué hacer,",
+   "él reserva, tú confirmas"
+  ],
+  "v28Stops": "Se detiene antes de pagar"
+ },
+ "pt_BR": {
+  "v28Agent": [
+   "Diga o que fazer,",
+   "ele reserva, você aprova"
+  ],
+  "v28Stops": "Ele para antes de pagar"
+ },
+ "tr": {
+  "v28Agent": [
+   "Ne yapacağını söyleyin,",
+   "ayırtsın, siz onaylayın"
+  ],
+  "v28Stops": "Ödemeden önce durur"
+ },
+ "uk": {
+  "v28Agent": [
+   "Скажіть, що зробити,",
+   "бронює він, вирішуєте ви"
+  ],
+  "v28Stops": "Зупиняється перед оплатою"
+ },
+ "vi": {
+  "v28Agent": [
+   "Bạn nói cần làm gì,",
+   "nó đặt, bạn xác nhận"
+  ],
+  "v28Stops": "Dừng trước khi trả tiền"
+ },
+ "ar": {
+  "v28Agent": [
+   "قل له ماذا يفعل،",
+   "هو يحجز وأنت تؤكّد"
+  ],
+  "v28Stops": "يتوقف قبل الدفع"
+ },
+ "ja": {
+  "v28Agent": [
+   "やることを伝えるだけ",
+   "予約して、確定はあなた"
+  ],
+  "v28Stops": "支払いの前で止まります"
+ },
+ "ko": {
+  "v28Agent": [
+   "할 일을 말하면",
+   "예약하고, 확정은 내가"
+  ],
+  "v28Stops": "결제 전에 멈춰요"
+ },
+ "zh_CN": {
+  "v28Agent": [
+   "说出要做的事",
+   "它来预订，你来确认"
+  ],
+  "v28Stops": "付款前会停下"
+ },
+ "zh_TW": {
+  "v28Agent": [
+   "說出要做的事",
+   "它來預訂，你來確認"
+  ],
+  "v28Stops": "付款前會停下"
+ }
+}
+// 2.8: the agent («Do», Pro) on a restaurant's booking page: the finished task (its steps folded) over the booked page
+// in the phone, the plan card («Start the agent: Now | Later, with a reminder») beside it. VARIANT=a: the plan card in the
+// phone instead, the finished task over the page.
+const V28 = (k) => {
+  const phone = k === "iphone", mac = k === "mac"
+  const G = PPO_GEO[k]
+  const geo = (at) => (mac ? undefined : { scale: G.scale, x: G.at[at], y: G.y })
+  const v = (iphone, ipad, m = ipad) => ({ iphone, ipad, mac: m }[k])
+  const pill = (text, icon, y) => (mac ? [] : [{ text, icon, center: true, y: y ?? v(515, 490) }])
+  const done = (place) => ({ select: [".cf-agent"], pad: 8, mag: 9, maxW: place.w, place, from: `${k}-agentdone` })
+  const plan = (place) => ({ select: [".cf-agent-plan"], pad: 8, mag: 9, maxW: place.w, place, from: `${k}-agentplan` })
+  const a = { name: "agent", shot: `${k}-agentplan`, caption: (V28_COPY[lang] ?? V28_COPY.en).v28Agent, plan: "Pro", host: BOOKING_HOST, geo: geo("center"), pills: pill((V28_COPY[lang] ?? V28_COPY.en).v28Stops, "✋"),
+    callouts: [{ select: [".cf-agent-plan"], pad: 6, mag: v(1.15, 1.45, 1.6), maxW: v(1150, 1250, 1150) },
+      done(v({ left: 50, top: 640, w: 760 }, { left: 80, top: 620, w: 900 }, { left: 60, top: 300, w: 820 }))] }
+  const b = { name: "agent", shot: `${k}-agentdone`, caption: (V28_COPY[lang] ?? V28_COPY.en).v28Agent, plan: "Pro", host: BOOKING_HOST, geo: geo("center"), pills: pill((V28_COPY[lang] ?? V28_COPY.en).v28Stops, "✋"),
+    callouts: [plan(v({ right: 40, top: 1560, w: 900 }, { right: 60, top: 1500, w: 1000 }, { left: 700, top: 700, w: 960 }))] }
+  return { agent: process.env.VARIANT === "a" ? a : b }
+}
+const SETS_V28 = Object.fromEntries(["iphone", "ipad", "mac"].map((k) => [k, [V28(k).agent]]))
 const V27_ORDER = ["summary", "translate", "similar", "collections", "spaces", "check", "organize", "listen", "calendar", "snapshot"]
 const SETS_V27 = Object.fromEntries(["iphone", "ipad", "mac"].map((k) => [k, V27_ORDER.map((n) => V27(k)[n])]))
 // The localized first three (the ads' markets), iPhone and iPad.
@@ -1024,7 +1156,7 @@ async function fitSize(device, specs) {
   return size
 }
 
-for (const [kind, specs] of Object.entries(set === "v27first" ? SETS_V27_FIRST : set === "v27" ? SETS_V27 : set === "v26" ? SETS_V26 : set.startsWith("cpp27-") ? cpp27Sets(set.slice(6)) : set === "cpp-arc" ? arcSets() : CPP26[set] ? cppSets(CPP26[set]) : set === "ppo" ? SETS_PPO : set === "notes" ? NOTES_SETS : set === "cpp" ? CPP_SETS : TEST_SETS[set] ?? SETS)) {
+for (const [kind, specs] of Object.entries(set === "v28" ? SETS_V28 : set === "v27first" ? SETS_V27_FIRST : set === "v27" ? SETS_V27 : set === "v26" ? SETS_V26 : set.startsWith("cpp27-") ? cpp27Sets(set.slice(6)) : set === "cpp-arc" ? arcSets() : CPP26[set] ? cppSets(CPP26[set]) : set === "ppo" ? SETS_PPO : set === "notes" ? NOTES_SETS : set === "cpp" ? CPP_SETS : TEST_SETS[set] ?? SETS)) {
   const device = DEVICES[kind]
   const size = await fitSize(device, specs)
   const dir = join(OUT, kind)
