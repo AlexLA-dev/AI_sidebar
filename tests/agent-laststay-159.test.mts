@@ -6,7 +6,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { bookingDays, personStay, stayHeldWrong, wrongWant } from "../src/shared/agent/runner.ts"
+import { bookingDays, laterStart, personStay, stayHeldWrong, wrongWant } from "../src/shared/agent/runner.ts"
 import type { MapItem, PageMap } from "../src/shared/agent/types.ts"
 
 const page = (items: Partial<MapItem>[], text = "", url = "https://hotels.example/es/reservation/x/") => ({ url, title: "", lang: "", forms: [], more: 0, part: 1, parts: 1, text, items: items.map((i, n) => ({ id: String(n), role: "button", label: "", ...i })) }) as unknown as PageMap
@@ -74,4 +74,24 @@ test("neighbour: an answer naming no day leaves the earlier one standing (four s
 test("an answer read two ways («12/05»: 5 Dec and 12 May) isn't a stay of five months", () => {
   const s = st("first free 2 nights", ["12/05"])
   assert.deepEqual(personStay(s), { in: "2026-12-05", out: "2026-12-07", days: ["2026-12-05", "2026-12-07"] })
+})
+
+test("the corpus's right row r149-s-w1 agoda: an answer naming the check-out alone leaves the stay; an answer's own nights count (four scripts)", () => {
+  // «2026-12-02 체크인, 2박» then «12월 4일 체크아웃 다시 시도» (try the 4 Dec check-out again): the stay is 2–4 Dec.
+  const shapes = [
+    ["ko", "2026-12-02 체크인, 2박", "12월 4일 체크아웃 다시 시도", "UH 플랫 더 서초 2026년 12월 2일〜2026년 12월 4일"],
+    ["en", "Check in 2 December, 2 nights", "Try the 4 December check-out again", "Double room, 2 Dec 2026 – 4 Dec 2026"],
+    ["ru", "Заезд 2 декабря, 2 ночи", "Попробуй ещё раз выезд 4 декабря", "Номер, 2 дек. 2026 – 4 дек. 2026"],
+    ["ja", "12月2日チェックイン、2泊", "12月4日のチェックアウトをもう一度", "ダブル 2026年12月2日〜2026年12月4日"]
+  ]
+  for (const [lang, a1, a2, held] of shapes) {
+    // The plan of a window with no check-out, the request with no nights (the row's).
+    const s = { request: "", replies: [a1, a2], plan: { approved: true, booking: { kind: "stay", date: "2026-11-30", window: "next_days" } } } as any
+    assert.deepEqual(wrongWant(s), { in: "2026-12-02", out: "2026-12-04", whose: "the person gave" }, lang)
+    assert.equal(stayHeldWrong(s, page([{ label: "x" }], held)), null, `${lang} 2–4 held passes`)
+    assert.equal(laterStart(s, page([{ label: "x" }], held)), null, `${lang} the person's start isn't a later start`)
+    // A check-out named with a new check-in is a whole new stay.
+    const t = { ...s, replies: [a1, "Check-in 5 December, check-out 7 December"] }
+    assert.deepEqual(wrongWant(t), { in: "2026-12-05", out: "2026-12-07", whose: "the person gave" }, `${lang} both ends named`)
+  }
 })

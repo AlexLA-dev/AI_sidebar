@@ -432,8 +432,8 @@ export function weekdayWord(word: string): boolean {
 // Decision 43 (round 150; round 149's W on a hotel's own range picker: set_dates' press on the first day didn't hold, the
 // model's press meant as the check-out landed as the check-in, and nothing said so): the start and the end of a stay as the
 // page holds them, from its own fields, controls, summary or message — the words for each end in the 15 languages.
-const RANGE_START = /(?<!\p{L})(check-?in|arrival|start date|pick-?up|llegada|entrada|anreise|ankunft|arrivée|arrivo|chegada|заезд|прибытие|заїзд|giriş|チェックイン|到着|체크인|입실|入住|到达|抵達|الوصول|nhận phòng|ngày đến)(?!\p{L})/iu
-const RANGE_END = /(?<!\p{L})(check-?out|departure|end date|return date|drop-?off|salida|abreise|départ|partenza|saída|partida|выезд|отъезд|виїзд|çıkış|チェックアウト|出発|체크아웃|퇴실|退房|离店|離店|المغادرة|trả phòng)(?!\p{L})/iu
+export const RANGE_START = /(?<!\p{L})(check-?in|arrival|start date|pick-?up|llegada|entrada|anreise|ankunft|arrivée|arrivo|chegada|заезд|прибытие|заїзд|giriş|チェックイン|到着|체크인|입실|入住|到达|抵達|الوصول|nhận phòng|ngày đến)(?!\p{L})/iu
+export const RANGE_END = /(?<!\p{L})(check-?out|departure|end date|return date|drop-?off|salida|abreise|départ|partenza|saída|partida|выезд|отъезд|виїзд|çıkış|チェックアウト|出発|체크아웃|퇴실|退房|离店|離店|المغادرة|trả phòng)(?!\p{L})/iu
 const HELD = new Set(["selected", "checked", "pressed", "current"])
 
 export interface HeldDates {

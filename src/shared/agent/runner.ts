@@ -8,7 +8,7 @@
 //   device's own check says (classify.ts runs again on the device's map).
 
 import { APPLE_TOOLS } from "./call.ts"
-import { dayItems, dayOf, dayOfOnPage, dayText, dayWords, daysInText, heldDates, heldWords, isDateLabel, showsDay, weekdayOnly } from "./dates.ts"
+import { dayItems, dayOf, dayOfOnPage, dayText, dayWords, daysInText, heldDates, heldWords, isDateLabel, RANGE_END, RANGE_START, showsDay, weekdayOnly } from "./dates.ts"
 import { wordTest } from "./match.ts"
 import { pricedIn, basesIn, basisWords, type Basis } from "./basis.ts"
 import { ADDRESS_STOP_WORDS, BOOKING_WORDS, CANCEL_TERMS_WORDS, NEXT_FREE_WORDS, UNAVAILABLE_WORDS } from "./words.ts"
@@ -1643,16 +1643,23 @@ export function personStay(state: AgentState): { in: string; out?: string; days:
     const gap = (x: string, y: string) => Math.abs(Date.parse(x) - Date.parse(y)) / 86_400_000
     const anchor = read.reduce((a, d) => (gap(d, b.date!) < gap(a, b.date!) ? d : a))
     const named = read.filter((d) => gap(d, anchor) <= 31).sort()
+    // (The corpus, r149-s-w1 agoda: «12월 4일 체크아웃 다시 시도» — one day the answer names as the check-out isn't a new
+    // check-in: it leaves the earlier stay standing, as an answer naming no day.)
+    if (named.length === 1 && (RANGE_END.test(reply) || CJK_END.test(reply)) && !(RANGE_START.test(reply) || CJK_START.test(reply))) continue
     const start = named[0]
     let end: string | undefined = named.length > 1 ? named[named.length - 1] : undefined
     if (!end && DAY_KINDS.has(b.kind)) {
-      const nights = b.dateEnd ? Math.max(1, Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000)) : nightsIn(state.request)
+      // (The answer's own nights first — «2026-12-02 체크인, 2박» — then the plan's, then the request's.)
+      const nights = nightsIn(reply) || (b.dateEnd ? Math.max(1, Math.round((Date.parse(b.dateEnd) - Date.parse(b.date)) / 86_400_000)) : nightsIn(state.request))
       if (nights) end = addDays(start, nights)
     }
     return { in: start, ...(end ? { out: end } : {}), days: [...new Set([...named, ...(end ? [end] : [])])] }
   }
   return null
 }
+// (Decision 59: the stay's ends written in CJK, joined to a particle — «12月4日のチェックアウト» — with no word boundary.)
+const CJK_START = /チェックイン|到着|체크인|입실|入住|到达|抵達/u
+const CJK_END = /チェックアウト|出発|체크아웃|퇴실|退房|离店|離店/u
 /** Decision 59: the days the person's last answer gives (empty when none does). */
 function personDays(state: AgentState): string[] {
   return personStay(state)?.days ?? []
