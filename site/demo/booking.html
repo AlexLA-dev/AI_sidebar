@@ -52,7 +52,7 @@
 <script>
   const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
   const dayRow = document.querySelector('.chips[aria-label="Day"], .chips[aria-label="День"]')
-  for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() + i); const c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.dataset.g = 'day'; c.textContent = DAYS[d.getDay()] + ' ' + d.getDate(); dayRow.append(c) }
+  for (let i = 0; i < 8; i++) { const d = new Date(); d.setDate(d.getDate() + i); const c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.dataset.g = 'day'; c.textContent = DAYS[d.getDay()] + ' ' + d.getDate(); dayRow.append(c) }
   for (const b of document.querySelectorAll(".chip")) b.addEventListener("click", () => {
     for (const o of document.querySelectorAll(`.chip[data-g="${b.dataset.g}"]`)) o.classList.toggle("on", o === b)
   })
