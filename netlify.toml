@@ -622,50 +622,50 @@
   force = true
 
 [[redirects]]
-  from = "https://aisidebar.netlify.app/demo/aero"
-  to = "https://context-flow.app/demo/aero"
+  from = "https://aisidebar.netlify.app/demo/headphones"
+  to = "https://context-flow.app/demo/headphones"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://aisidebar.netlify.app/demo/aero.html"
-  to = "https://context-flow.app/demo/aero"
+  from = "https://aisidebar.netlify.app/demo/headphones.html"
+  to = "https://context-flow.app/demo/headphones"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://aisidebar.netlify.app/demo/aero-ru"
-  to = "https://context-flow.app/demo/aero-ru"
+  from = "https://aisidebar.netlify.app/demo/headphones-ru"
+  to = "https://context-flow.app/demo/headphones-ru"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://aisidebar.netlify.app/demo/aero-ru.html"
-  to = "https://context-flow.app/demo/aero-ru"
+  from = "https://aisidebar.netlify.app/demo/headphones-ru.html"
+  to = "https://context-flow.app/demo/headphones-ru"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://aisidebar.netlify.app/demo/taberna"
-  to = "https://context-flow.app/demo/taberna"
+  from = "https://aisidebar.netlify.app/demo/booking"
+  to = "https://context-flow.app/demo/booking"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://aisidebar.netlify.app/demo/taberna.html"
-  to = "https://context-flow.app/demo/taberna"
+  from = "https://aisidebar.netlify.app/demo/booking.html"
+  to = "https://context-flow.app/demo/booking"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://aisidebar.netlify.app/demo/taberna-ru"
-  to = "https://context-flow.app/demo/taberna-ru"
+  from = "https://aisidebar.netlify.app/demo/booking-ru"
+  to = "https://context-flow.app/demo/booking-ru"
   status = 301
   force = true
 
 [[redirects]]
-  from = "https://aisidebar.netlify.app/demo/taberna-ru.html"
-  to = "https://context-flow.app/demo/taberna-ru"
+  from = "https://aisidebar.netlify.app/demo/booking-ru.html"
+  to = "https://context-flow.app/demo/booking-ru"
   status = 301
   force = true
 

@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <link rel="icon" href="/icon.png" />
 <!-- ContextFlow's 2.8 App Store preview: a restaurant's booking form for the agent; its days run from today, and «Confirm booking» only changes this page. noindex, not in the sitemap, no counter, nothing sent anywhere. -->
-<title>Забронировать столик · Taberna do Largo</title>
+<title>Book a table · Tasca Marelvo</title>
 <style>
   body { margin: 0; font: 18px/1.55 Georgia, "Times New Roman", serif; color: #1d1d1f; background: #fff; }
   header.site { border-bottom: 1px solid #e5e5ea; padding: 14px 20px; display: flex; align-items: center; gap: 10px; font: 600 15px -apple-system, sans-serif; letter-spacing: .04em; text-transform: uppercase; }
@@ -33,24 +33,24 @@
 </style>
 </head>
 <body>
-<header class="site">Taberna do Largo <nav><span>Меню</span><span>Бронь</span></nav></header>
+<header class="site">Tasca Marelvo <nav><span>Menu</span><span>Book</span></nav></header>
 <main>
-<div id="done" role="status"><b>✓ Столик забронирован</b><span id="doneLine"></span>. Ждём вас!</div>
-<div class="kicker">Алфама · Лиссабон</div>
-<h1>Забронировать столик</h1>
-<p class="dek">Рыба на гриле, петиски и фаду по четвергам. Столики до шести человек.</p>
-<div class="hero" role="img" aria-label="Taberna do Largo"></div>
-<p class="lbl">День</p><div class="chips" role="group" aria-label="День"></div>
-<p class="lbl">Время</p><div class="chips" role="group" aria-label="Время"><button type="button" class="chip" data-g="time">19:00</button><button type="button" class="chip" data-g="time">19:30</button><button type="button" class="chip" data-g="time">20:00</button><button type="button" class="chip" data-g="time">20:30</button><button type="button" class="chip" data-g="time">21:00</button></div>
-<p class="lbl"><label for="guests">Гостей</label></p><select id="guests" aria-label="Гостей"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
-<p class="lbl">Где сесть</p><div class="chips" role="group" aria-label="Где сесть"><button type="button" class="chip" data-g="seat">В зале</button><button type="button" class="chip" data-g="seat">На террасе</button></div>
-<p class="who">Бронь на имя Алекс С.</p>
-<button type="button" class="primary" id="confirm">Подтвердить бронь</button>
-<p class="note">Бесплатная отмена за 2 часа.</p>
+<div id="done" role="status"><b>✓ Table booked</b><span id="doneLine"></span>. See you then!</div>
+<div class="kicker">Alfama · Lisbon</div>
+<h1>Book a table</h1>
+<p class="dek">Grilled fish, petiscos and fado on Thursdays. Tables for up to six.</p>
+<div class="hero" role="img" aria-label="Tasca Marelvo"></div>
+<p class="lbl">Day</p><div class="chips" role="group" aria-label="Day"></div>
+<p class="lbl">Time</p><div class="chips" role="group" aria-label="Time"><button type="button" class="chip" data-g="time">19:00</button><button type="button" class="chip" data-g="time">19:30</button><button type="button" class="chip" data-g="time">20:00</button><button type="button" class="chip" data-g="time">20:30</button><button type="button" class="chip" data-g="time">21:00</button></div>
+<p class="lbl"><label for="guests">Guests</label></p><select id="guests" aria-label="Guests"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+<p class="lbl">Seating</p><div class="chips" role="group" aria-label="Seating"><button type="button" class="chip" data-g="seat">Inside</button><button type="button" class="chip" data-g="seat">Terrace</button></div>
+<p class="who">Booking as Alex S.</p>
+<button type="button" class="primary" id="confirm">Confirm booking</button>
+<p class="note">Free cancellation up to 2 hours before.</p>
 </main>
-<footer class="demo">Пример страницы для демонстраций ContextFlow.</footer>
+<footer class="demo">An example page for ContextFlow's demos.</footer>
 <script>
-  const DAYS = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"]
+  const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
   const dayRow = document.querySelector('.chips[aria-label="Day"], .chips[aria-label="День"]')
   for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() + i); const c = document.createElement('button'); c.type = 'button'; c.className = 'chip'; c.dataset.g = 'day'; c.textContent = DAYS[d.getDay()] + ' ' + d.getDate(); dayRow.append(c) }
   for (const b of document.querySelectorAll(".chip")) b.addEventListener("click", () => {
@@ -58,7 +58,7 @@
   })
   document.getElementById("confirm").addEventListener("click", () => {
     const pick = (g) => document.querySelector(`.chip.on[data-g="${g}"]`)?.textContent ?? ""
-    document.getElementById("doneLine").textContent = '{d} · {t} · гостей: {g} · {s}'.replace("{d}", pick("day")).replace("{t}", pick("time")).replace("{g}", document.getElementById("guests").value).replace("{s}", pick("seat").toLowerCase())
+    document.getElementById("doneLine").textContent = '{d} · {t} · {g} guests · {s}'.replace("{d}", pick("day")).replace("{t}", pick("time")).replace("{g}", document.getElementById("guests").value).replace("{s}", pick("seat").toLowerCase())
     document.body.classList.add("booked")
     window.scrollTo(0, 0)
   })
