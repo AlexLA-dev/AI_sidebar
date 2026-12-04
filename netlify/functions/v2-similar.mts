@@ -7,7 +7,7 @@ import { config as settings } from "../shared/config.mts"
 import { consume, logEvent, refund, touchInstall, type Counter } from "../shared/db.mts"
 import { buildGrounding, type GoogleStats } from "../shared/google.mts"
 import { clip, ipSubject, isUuid, json, preflight, readJson, corsHeaders } from "../shared/http.mts"
-import { blockReason, isUltra, resolveAccess, similarAllowance, similarCountersFor, similarLightCounters, ultraUsage, visibleUsage, type Access } from "../shared/plan.mts"
+import { blockReason, evalAccess, isUltra, resolveAccess, similarAllowance, similarCountersFor, similarLightCounters, ultraUsage, visibleUsage, type Access } from "../shared/plan.mts"
 import { readPrice } from "../shared/pagecheck.mts"
 import { CHIP_KINDS, MAX_CONDITION, MAX_PAGE_TEXT, MAX_SELECTION, lightOverrides, probeShipping, runEngineA, similarEvalToken, type EngineOverrides, type EngineStats, type SimilarInput, type SourceFacts } from "../shared/similar.mts"
 import { googleCost, startEngineB } from "../shared/similar-google.mts"
@@ -80,7 +80,9 @@ export default async (req: Request, context: Context): Promise<Response> => {
   let light = evaluating && (body.options as Record<string, unknown> | undefined)?.light === "on"
   let taste = false
   if (!evaluating) {
-    access = await resolveAccess(body.entitlement, installId)
+    // Preview only (claude/preview28-eval-access, never merged): a request signed with the measuring key counts as Ultra, as
+    // in v2-act; production never honours it (evalCheck). For the 2.8 App Store preview's recording.
+    access = evalAccess(req, installId, context) ?? (await resolveAccess(body.entitlement, installId))
     if (!similarAllowed(access.plan)) {
       context.waitUntil(logEvent("pro_only", installId, { feature: "similar", plan: access.plan, platform, version, ...step }))
       // The panel shows the plans that have it (and so did 2.6's, for PRO_ONLY).
