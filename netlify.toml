@@ -571,6 +571,104 @@
   status = 301
   force = true
 
+# The 2.8 App Store preview's demo pages (noindex): the old host sends them to the domain like every page.
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/week"
+  to = "https://context-flow.app/demo/week"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/week.html"
+  to = "https://context-flow.app/demo/week"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/week-ru"
+  to = "https://context-flow.app/demo/week-ru"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/week-ru.html"
+  to = "https://context-flow.app/demo/week-ru"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/tokyo"
+  to = "https://context-flow.app/demo/tokyo"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/tokyo.html"
+  to = "https://context-flow.app/demo/tokyo"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/tokyo-ru"
+  to = "https://context-flow.app/demo/tokyo-ru"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/tokyo-ru.html"
+  to = "https://context-flow.app/demo/tokyo-ru"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/aero"
+  to = "https://context-flow.app/demo/aero"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/aero.html"
+  to = "https://context-flow.app/demo/aero"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/aero-ru"
+  to = "https://context-flow.app/demo/aero-ru"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/aero-ru.html"
+  to = "https://context-flow.app/demo/aero-ru"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/taberna"
+  to = "https://context-flow.app/demo/taberna"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/taberna.html"
+  to = "https://context-flow.app/demo/taberna"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/taberna-ru"
+  to = "https://context-flow.app/demo/taberna-ru"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "https://aisidebar.netlify.app/demo/taberna-ru.html"
+  to = "https://context-flow.app/demo/taberna-ru"
+  status = 301
+  force = true
+
 # The agent's demo pages (2.7.1, noindex): the old host sends them to the domain like every page.
 [[redirects]]
   from = "https://aisidebar.netlify.app/agent-demo/index"
