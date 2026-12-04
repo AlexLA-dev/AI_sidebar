@@ -13,7 +13,7 @@ import { pageForModel } from "../../src/shared/attachments.ts"
 import { hasMarks, MAX_APP_OTHER_PAGES, MAX_OTHER_PAGES, withAgentRule, withItemRule, withNextRule } from "../../src/shared/prompt.ts"
 import { uiFields, variantFields } from "../../src/shared/usage.ts"
 import { historyPrompt, MAX_HISTORY_CHARS, MAX_HISTORY_CHATS, sanitizeDigests } from "../../src/shared/history.ts"
-import { blockReason, countersFor, googleApart, hasPro, offerOnReturn, resolveAccess, searchCountersFor, visibleUsage, withUse } from "../shared/plan.mts"
+import { blockReason, countersFor, evalAccess, googleApart, hasPro, offerOnReturn, resolveAccess, searchCountersFor, visibleUsage, withUse } from "../shared/plan.mts"
 import { chatSize, digestCut, limitsHit } from "../shared/limits.mts"
 import { pageBucket, pageChars, requestWeight } from "../shared/weight.mts"
 
@@ -74,7 +74,9 @@ export default async (req: Request, context: Context): Promise<Response> => {
   }
   if (google && !settings.geminiKey) return json({ code: "SEARCH_UNAVAILABLE", message: "Google search is not available right now." }, 503)
 
-  const access = await resolveAccess(body.entitlement, installId)
+  // Preview only (claude/preview28-eval-access, never merged): a request signed with the measuring key counts as Ultra, as
+  // in v2-act; production never honours it (evalCheck). For the 2.8 App Store preview's recording.
+  const access = evalAccess(req, installId, context) ?? (await resolveAccess(body.entitlement, installId))
   // 2.6 (build 91): the whole chat (every message, the notes, its other pages) is Pro's memory. A free request for it
   // (a 2.5 panel with "Whole chat" on, a chat continued in the app) is answered as any free answer, with the last
   // messages only: trimmed, never refused.

@@ -4,7 +4,7 @@ import { clientBuild } from "../shared/answer.mts"
 import { config as settings } from "../shared/config.mts"
 import { consume, logEvent, refund, touchInstall, type ConsumeResult, type Counter } from "../shared/db.mts"
 import { clip, corsHeaders, ipSubject, isUuid, json, preflight, readJson } from "../shared/http.mts"
-import { blockReason, hasPro, offerOnReturn, resolveAccess, visibleUsage, type Usage } from "../shared/plan.mts"
+import { blockReason, evalAccess, hasPro, offerOnReturn, resolveAccess, visibleUsage, type Usage } from "../shared/plan.mts"
 import { inviteExtra } from "../shared/invite.mts"
 import { controlsCounters, controlsReason, haikuCall, runTranslation, type Effort, safetyReason, translateCost, translateCounters, type TranslateStats } from "../shared/translate.mts"
 import { sessionFields } from "../../src/shared/usage.ts"
@@ -66,7 +66,9 @@ export default async (req: Request, context: Context): Promise<Response> => {
   if (settings.claudeMinBuild > 0 && !(Number(build) >= settings.claudeMinBuild)) return json({ code: "UNAVAILABLE", message: "update the app" }, 400)
   if (!settings.translate.enabled || !settings.anthropicKey) return json({ code: "UNAVAILABLE" }, 503)
 
-  const access = await resolveAccess(body.entitlement, installId)
+  // Preview only (claude/preview28-eval-access, never merged): a request signed with the measuring key counts as Ultra, as
+  // in v2-act; production never honours it (evalCheck). For the 2.8 App Store preview's recording.
+  const access = evalAccess(req, installId, context) ?? (await resolveAccess(body.entitlement, installId))
   const base = { plan: access.plan, to, ...(from ? { from } : {}), first, blocks: blocks.length, chars_in: chars, platform, version, build, ...test, ...sessionFields(body.ui as Record<string, unknown>) }
 
   // 1. The page: charged this week already, or charged now (one answer). 2. The hidden caps, in characters.
